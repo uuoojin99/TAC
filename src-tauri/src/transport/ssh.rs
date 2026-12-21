@@ -1,0 +1,616 @@
+//! SSH terminal transport (russh).
+//!
+//! [`connect`] opens the TCP connection, checks the host key against the
+//! app's own known_hosts file, authenticates and starts a shell with a PTY.
+//! Anything it needs from the user (accepting a new host key, a password, a
+//! key passphrase, keyboard-interactive answers) goes through a
+//! [`Prompter`]. Secrets come back as [`Zeroizing`] strings and are wiped
+//! when dropped; they are never logged.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use russh::client::{self, KeyboardInteractiveAuthResponse};
+use russh::keys::{
+    self, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKey, PublicKeyOrCertificate,
+};
+use russh::{ChannelMsg, Disconnect};
+use serde::Serialize;
+use tokio::sync::mpsc;
+use zeroize::Zeroizing;
+
+use super::{TermSize, TerminalTransport, TransportError, TransportEvent, TransportHandle};
+
+/// Largest private key file we read.
+const MAX_KEY_FILE: u64 = 64 * 1024;
+/// Password and passphrase attempts before giving up.
+const MAX_ATTEMPTS: u32 = 3;
+/// Rounds of keyboard-interactive questions before giving up.
+const MAX_KI_ROUNDS: u32 = 10;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SshAuth {
+    Password,
+    Key { path: PathBuf },
+    KeyboardInteractive,
+}
+
+/// Where to connect. Built only through [`SshTarget::new`], which validates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SshTarget {
+    host: String,
+    port: u16,
+    user: String,
+    auth: SshAuth,
+}
+
+impl SshTarget {
+    pub fn new(host: &str, port: u16, user: &str, auth: SshAuth) -> Result<Self, &'static str> {
+        let host = host.trim();
+        // Host names, IPv4 and IPv6 literals. Nothing that could break a
+        // known_hosts line or look like an option.
+        let host_ok = !host.is_empty()
+            && host.len() <= 253
+            && !host.starts_with('-')
+            && host
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '%'));
+        if !host_ok {
+            return Err("host");
+        }
+        if port == 0 {
+            return Err("port");
+        }
+        let user_ok = !user.is_empty()
+            && user.chars().count() <= 128
+            && !user.chars().any(|c| c.is_control() || c.is_whitespace());
+        if !user_ok {
+            return Err("user");
+        }
+        if let SshAuth::Key { path } = &auth {
+            if !path.is_absolute() || path.as_os_str().len() > 1024 {
+                return Err("key path");
+            }
+        }
+        Ok(Self {
+            host: host.to_owned(),
+            port,
+            user: user.to_owned(),
+            auth,
+        })
+    }
+
+    pub fn host(&self) -> &str {
+        &self.host
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptField {
+    pub text: String,
+    pub echo: bool,
+}
+
+/// A question for the user while connecting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum SshPrompt {
+    /// First connection to this host: accept and remember its key?
+    #[serde(rename_all = "camelCase")]
+    HostKeyUnknown {
+        host: String,
+        port: u16,
+        algorithm: String,
+        fingerprint: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Password {
+        user: String,
+        host: String,
+        retry: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    Passphrase { path: String, retry: bool },
+    #[serde(rename_all = "camelCase")]
+    KeyboardInteractive {
+        name: String,
+        instructions: String,
+        fields: Vec<PromptField>,
+    },
+}
+
+/// The user's answer. `accept` answers a yes/no question; `values` holds
+/// one secret per field (one for a password or passphrase).
+#[derive(Default)]
+pub struct PromptAnswer {
+    pub accept: bool,
+    pub values: Vec<Zeroizing<String>>,
+}
+
+#[async_trait]
+pub trait Prompter: Send + Sync {
+    /// `None` means the user cancelled.
+    async fn ask(&self, prompt: SshPrompt) -> Option<PromptAnswer>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SshError {
+    #[error("could not connect: {0}")]
+    Connect(String),
+    #[error("timed out")]
+    Timeout,
+    /// The host key differs from the one recorded. The connection is refused.
+    #[error("host key changed")]
+    HostKeyChanged { fingerprint: String, line: usize },
+    #[error("host key not accepted")]
+    HostKeyRejected,
+    #[error("known_hosts: {0}")]
+    KnownHosts(String),
+    #[error("authentication failed")]
+    AuthFailed,
+    #[error("could not read the key: {0}")]
+    Key(String),
+    #[error("cancelled")]
+    Cancelled,
+    #[error("protocol error: {0}")]
+    Protocol(String),
+}
+
+impl From<russh::Error> for SshError {
+    fn from(e: russh::Error) -> Self {
+        Self::Protocol(e.to_string())
+    }
+}
+
+/// Why the host key check refused the server, read after `connect` fails.
+#[derive(Debug, Clone)]
+enum HostKeyOutcome {
+    Changed { fingerprint: String, line: usize },
+    Rejected,
+    Cancelled,
+    StoreFailed(String),
+}
+
+struct Handler {
+    host: String,
+    port: u16,
+    known_hosts: PathBuf,
+    prompter: Arc<dyn Prompter>,
+    outcome: Arc<Mutex<Option<HostKeyOutcome>>>,
+}
+
+impl Handler {
+    fn fail(&self, outcome: HostKeyOutcome) -> Result<bool, russh::Error> {
+        *self.outcome.lock().unwrap_or_else(|e| e.into_inner()) = Some(outcome);
+        Ok(false)
+    }
+}
+
+impl client::Handler for Handler {
+    type Error = russh::Error;
+
+    async fn check_server_key(
+        &mut self,
+        server: &PublicKeyOrCertificate,
+    ) -> Result<bool, Self::Error> {
+        let key = match server {
+            PublicKeyOrCertificate::PublicKey { key, .. } => key.clone(),
+            PublicKeyOrCertificate::Certificate(cert) => PublicKey::from(cert.public_key().clone()),
+        };
+        let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
+        match keys::check_known_hosts_path(&self.host, self.port, &key, &self.known_hosts) {
+            Ok(true) => Ok(true),
+            Ok(false) => {
+                let answer = self
+                    .prompter
+                    .ask(SshPrompt::HostKeyUnknown {
+                        host: self.host.clone(),
+                        port: self.port,
+                        algorithm: key.algorithm().to_string(),
+                        fingerprint,
+                    })
+                    .await;
+                match answer {
+                    None => self.fail(HostKeyOutcome::Cancelled),
+                    Some(a) if !a.accept => self.fail(HostKeyOutcome::Rejected),
+                    Some(_) => {
+                        if let Err(e) = keys::known_hosts::learn_known_hosts_path(
+                            &self.host,
+                            self.port,
+                            &key,
+                            &self.known_hosts,
+                        ) {
+                            return self.fail(HostKeyOutcome::StoreFailed(e.to_string()));
+                        }
+                        tracing::info!(host = %self.host, port = self.port, "host key recorded");
+                        Ok(true)
+                    }
+                }
+            }
+            Err(keys::Error::KeyChanged { line }) => {
+                tracing::warn!(host = %self.host, port = self.port, line, "host key changed");
+                self.fail(HostKeyOutcome::Changed { fingerprint, line })
+            }
+            Err(e) => self.fail(HostKeyOutcome::StoreFailed(e.to_string())),
+        }
+    }
+}
+
+/// Connects, authenticates and starts an interactive shell.
+pub async fn connect(
+    target: &SshTarget,
+    size: TermSize,
+    known_hosts: &Path,
+    prompter: Arc<dyn Prompter>,
+) -> Result<TransportHandle, SshError> {
+    let config = Arc::new(client::Config {
+        keepalive_interval: Some(Duration::from_secs(30)),
+        keepalive_max: 3,
+        nodelay: true,
+        ..Default::default()
+    });
+    let outcome = Arc::new(Mutex::new(None));
+    let handler = Handler {
+        host: target.host.clone(),
+        port: target.port,
+        known_hosts: known_hosts.to_owned(),
+        prompter: prompter.clone(),
+        outcome: outcome.clone(),
+    };
+
+    // The timeout covers TCP and key exchange, but not the time the user
+    // spends on the host key question.
+    let addr = (target.host.clone(), target.port);
+    let tcp = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(addr))
+        .await
+        .map_err(|_| SshError::Timeout)?
+        .map_err(|e| SshError::Connect(e.to_string()))?;
+    let connected = client::connect_stream(config, tcp, handler).await;
+    let mut session = match connected {
+        Ok(s) => s,
+        Err(e) => {
+            let reason = outcome.lock().unwrap_or_else(|e| e.into_inner()).take();
+            return Err(match reason {
+                Some(HostKeyOutcome::Changed { fingerprint, line }) => {
+                    SshError::HostKeyChanged { fingerprint, line }
+                }
+                Some(HostKeyOutcome::Rejected) => SshError::HostKeyRejected,
+                Some(HostKeyOutcome::Cancelled) => SshError::Cancelled,
+                Some(HostKeyOutcome::StoreFailed(d)) => SshError::KnownHosts(d),
+                None => SshError::Connect(e.to_string()),
+            });
+        }
+    };
+
+    authenticate(&mut session, target, prompter.as_ref()).await?;
+
+    let channel = session.channel_open_session().await?;
+    channel
+        .request_pty(
+            false,
+            "xterm-256color",
+            u32::from(size.cols),
+            u32::from(size.rows),
+            0,
+            0,
+            &[],
+        )
+        .await?;
+    channel.request_shell(false).await?;
+    tracing::info!(host = %target.host, port = target.port, "ssh shell started");
+
+    let (events_tx, events) = mpsc::channel(64);
+    let (commands, commands_rx) = mpsc::channel(64);
+    tokio::spawn(run(session, channel, commands_rx, events_tx));
+    Ok(TransportHandle {
+        transport: Box::new(SshTransport { commands }),
+        events,
+    })
+}
+
+async fn authenticate(
+    session: &mut client::Handle<Handler>,
+    target: &SshTarget,
+    prompter: &dyn Prompter,
+) -> Result<(), SshError> {
+    let user = target.user.as_str();
+    match &target.auth {
+        SshAuth::Password => {
+            for attempt in 0..MAX_ATTEMPTS {
+                let answer = prompter
+                    .ask(SshPrompt::Password {
+                        user: user.to_owned(),
+                        host: target.host.clone(),
+                        retry: attempt > 0,
+                    })
+                    .await
+                    .ok_or(SshError::Cancelled)?;
+                let password = answer.values.into_iter().next().unwrap_or_default();
+                if session
+                    .authenticate_password(user, password.as_str())
+                    .await?
+                    .success()
+                {
+                    return Ok(());
+                }
+            }
+            Err(SshError::AuthFailed)
+        }
+        SshAuth::Key { path } => {
+            let key = load_key(path, prompter).await?;
+            let hash = session.best_supported_rsa_hash().await?.flatten();
+            let result = session
+                .authenticate_publickey(user, PrivateKeyWithHashAlg::new(Arc::new(key), hash))
+                .await?;
+            if result.success() {
+                Ok(())
+            } else {
+                Err(SshError::AuthFailed)
+            }
+        }
+        SshAuth::KeyboardInteractive => {
+            let mut response = session
+                .authenticate_keyboard_interactive_start(user, None::<String>)
+                .await?;
+            for _ in 0..MAX_KI_ROUNDS {
+                match response {
+                    KeyboardInteractiveAuthResponse::Success => return Ok(()),
+                    KeyboardInteractiveAuthResponse::Failure { .. } => {
+                        return Err(SshError::AuthFailed)
+                    }
+                    KeyboardInteractiveAuthResponse::InfoRequest {
+                        name,
+                        instructions,
+                        prompts,
+                    } => {
+                        let answers: Vec<String> = if prompts.is_empty() {
+                            Vec::new()
+                        } else {
+                            let fields: Vec<PromptField> = prompts
+                                .into_iter()
+                                .map(|p| PromptField {
+                                    text: p.prompt,
+                                    echo: p.echo,
+                                })
+                                .collect();
+                            let count = fields.len();
+                            let answer = prompter
+                                .ask(SshPrompt::KeyboardInteractive {
+                                    name,
+                                    instructions,
+                                    fields,
+                                })
+                                .await
+                                .ok_or(SshError::Cancelled)?;
+                            // russh takes plain Strings; our Zeroizing copies are wiped here.
+                            let mut values: Vec<String> = answer
+                                .values
+                                .iter()
+                                .map(|v| v.as_str().to_owned())
+                                .collect();
+                            values.resize(count, String::new());
+                            values
+                        };
+                        response = session
+                            .authenticate_keyboard_interactive_respond(answers)
+                            .await?;
+                    }
+                }
+            }
+            Err(SshError::AuthFailed)
+        }
+    }
+}
+
+/// Reads an OpenSSH, PEM or PuTTY (ppk) key, asking for the passphrase when
+/// the key is encrypted.
+async fn load_key(path: &Path, prompter: &dyn Prompter) -> Result<PrivateKey, SshError> {
+    let meta = std::fs::metadata(path).map_err(|e| SshError::Key(e.to_string()))?;
+    if !meta.is_file() || meta.len() > MAX_KEY_FILE {
+        return Err(SshError::Key("not a key file".into()));
+    }
+    let text =
+        Zeroizing::new(std::fs::read_to_string(path).map_err(|e| SshError::Key(e.to_string()))?);
+
+    match keys::decode_secret_key(&text, None) {
+        Ok(key) => return Ok(key),
+        Err(e) if !is_encrypted_error(&e, &text) => return Err(SshError::Key(e.to_string())),
+        Err(_) => {}
+    }
+    for attempt in 0..MAX_ATTEMPTS {
+        let answer = prompter
+            .ask(SshPrompt::Passphrase {
+                path: path.display().to_string(),
+                retry: attempt > 0,
+            })
+            .await
+            .ok_or(SshError::Cancelled)?;
+        let passphrase = answer.values.into_iter().next().unwrap_or_default();
+        if let Ok(key) = keys::decode_secret_key(&text, Some(passphrase.as_str())) {
+            return Ok(key);
+        }
+    }
+    Err(SshError::Key("wrong passphrase".into()))
+}
+
+/// Whether decoding failed only because a passphrase is needed. PuTTY keys
+/// say so in their header instead of returning `KeyIsEncrypted`.
+fn is_encrypted_error(e: &keys::Error, text: &str) -> bool {
+    if matches!(e, keys::Error::KeyIsEncrypted) {
+        return true;
+    }
+    let ppk_encrypted = text.trim_start().starts_with("PuTTY-User-Key-File-")
+        && text
+            .lines()
+            .find_map(|l| l.strip_prefix("Encryption:"))
+            .is_some_and(|v| v.trim() != "none");
+    ppk_encrypted
+}
+
+enum Command {
+    Write(Vec<u8>),
+    Resize(TermSize),
+    Close,
+}
+
+struct SshTransport {
+    commands: mpsc::Sender<Command>,
+}
+
+#[async_trait]
+impl TerminalTransport for SshTransport {
+    async fn write(&self, data: Vec<u8>) -> Result<(), TransportError> {
+        self.commands
+            .send(Command::Write(data))
+            .await
+            .map_err(|_| TransportError::Closed)
+    }
+
+    async fn resize(&self, size: TermSize) -> Result<(), TransportError> {
+        self.commands
+            .send(Command::Resize(size))
+            .await
+            .map_err(|_| TransportError::Closed)
+    }
+
+    async fn close(&self) -> Result<(), TransportError> {
+        // Already closed is fine: close is idempotent.
+        let _ = self.commands.send(Command::Close).await;
+        Ok(())
+    }
+}
+
+/// Moves bytes between the SSH channel and the session until either side ends.
+async fn run(
+    session: client::Handle<Handler>,
+    channel: russh::Channel<client::Msg>,
+    mut commands: mpsc::Receiver<Command>,
+    events: mpsc::Sender<TransportEvent>,
+) {
+    let (mut reader, writer) = channel.split();
+    let mut exit_code = None;
+    let end = loop {
+        tokio::select! {
+            cmd = commands.recv() => match cmd {
+                Some(Command::Write(data)) => {
+                    if writer.data(&data[..]).await.is_err() {
+                        break Some(TransportEvent::Disconnected);
+                    }
+                }
+                Some(Command::Resize(size)) => {
+                    let _ = writer
+                        .window_change(u32::from(size.cols), u32::from(size.rows), 0, 0)
+                        .await;
+                }
+                Some(Command::Close) | None => {
+                    let _ = writer.close().await;
+                    break None;
+                }
+            },
+            msg = reader.wait() => match msg {
+                Some(ChannelMsg::Data { data }) | Some(ChannelMsg::ExtendedData { data, .. }) => {
+                    // Waiting here when the view is behind stops reading the
+                    // channel, which lets SSH flow control slow the server.
+                    if events.send(TransportEvent::Data(data.to_vec())).await.is_err() {
+                        break None;
+                    }
+                }
+                Some(ChannelMsg::ExitStatus { exit_status }) => exit_code = Some(exit_status),
+                Some(ChannelMsg::Close) => break Some(TransportEvent::Exited { code: exit_code }),
+                Some(_) => {}
+                // The channel went away without closing: the connection dropped.
+                None if exit_code.is_some() => break Some(TransportEvent::Exited { code: exit_code }),
+                None => break Some(TransportEvent::Disconnected),
+            },
+        }
+    };
+    if let Some(event) = end {
+        let _ = events.send(event).await;
+    }
+    let _ = session
+        .disconnect(Disconnect::ByApplication, "", "en")
+        .await;
+    tracing::info!("ssh session ended");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn target_validation() {
+        let ok = SshTarget::new(" example.com ", 22, "root", SshAuth::Password).unwrap();
+        assert_eq!(ok.host(), "example.com");
+        assert!(SshTarget::new(
+            "192.168.0.10",
+            2222,
+            "user.name",
+            SshAuth::KeyboardInteractive
+        )
+        .is_ok());
+        assert!(SshTarget::new("fe80::1%eth0", 22, "u", SshAuth::Password).is_ok());
+
+        assert_eq!(
+            SshTarget::new("", 22, "u", SshAuth::Password).unwrap_err(),
+            "host"
+        );
+        assert_eq!(
+            SshTarget::new("-oProxyCommand=x", 22, "u", SshAuth::Password).unwrap_err(),
+            "host"
+        );
+        assert_eq!(
+            SshTarget::new("a b", 22, "u", SshAuth::Password).unwrap_err(),
+            "host"
+        );
+        assert_eq!(
+            SshTarget::new("h", 0, "u", SshAuth::Password).unwrap_err(),
+            "port"
+        );
+        assert_eq!(
+            SshTarget::new("h", 22, "", SshAuth::Password).unwrap_err(),
+            "user"
+        );
+        assert_eq!(
+            SshTarget::new("h", 22, "a b", SshAuth::Password).unwrap_err(),
+            "user"
+        );
+        let relative = SshAuth::Key {
+            path: PathBuf::from("id_ed25519"),
+        };
+        assert_eq!(
+            SshTarget::new("h", 22, "u", relative).unwrap_err(),
+            "key path"
+        );
+    }
+
+    #[test]
+    fn detects_encrypted_ppk() {
+        let ppk = "PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: aes256-cbc\n";
+        assert!(is_encrypted_error(&keys::Error::CouldNotReadKey, ppk));
+        let plain = "PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none\n";
+        assert!(!is_encrypted_error(&keys::Error::CouldNotReadKey, plain));
+        assert!(is_encrypted_error(&keys::Error::KeyIsEncrypted, ""));
+    }
+
+    #[test]
+    fn prompts_serialize_for_the_view() {
+        let p = SshPrompt::HostKeyUnknown {
+            host: "h".into(),
+            port: 22,
+            algorithm: "ssh-ed25519".into(),
+            fingerprint: "SHA256:abc".into(),
+        };
+        assert_eq!(
+            serde_json::to_string(&p).unwrap(),
+            r#"{"type":"hostKeyUnknown","host":"h","port":22,"algorithm":"ssh-ed25519","fingerprint":"SHA256:abc"}"#
+        );
+    }
+}

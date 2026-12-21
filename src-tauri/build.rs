@@ -8,6 +8,9 @@ const COMMANDS: &[&str] = &[
     "terminal_resize",
     "terminal_ack",
     "terminal_close",
+    "ssh_open",
+    "ssh_prompt_answer",
+    "ssh_prompt_cancel",
 ];
 
 fn main() {

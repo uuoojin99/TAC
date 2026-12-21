@@ -12,6 +12,10 @@
     "allow-terminal-write",
     "allow-terminal-resize",
     "allow-terminal-ack",
-    "allow-terminal-close"
+    "allow-terminal-close",
+    "allow-ssh-open",
+    "allow-ssh-prompt-answer",
+    "allow-ssh-prompt-cancel",
+    "dialog:allow-open"
   ]
 }

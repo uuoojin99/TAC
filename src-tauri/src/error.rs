@@ -18,6 +18,15 @@ pub enum ErrorCode {
     SpawnFailed,
     Closed,
     Io,
+    ConnectFailed,
+    ConnectTimeout,
+    HostKeyChanged,
+    HostKeyRejected,
+    KnownHostsFailed,
+    AuthFailed,
+    KeyFailed,
+    Cancelled,
+    ProtocolError,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

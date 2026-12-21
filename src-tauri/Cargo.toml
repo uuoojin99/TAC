@@ -23,7 +23,10 @@ portable-pty = "0.9"
 thiserror = "2"
 tracing = "0.1"
 async-trait = "0.1"
-tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "net"] }
+russh = { version = "0.66", default-features = false, features = ["ring", "flate2", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
+zeroize = { version = "1", features = ["zeroize_derive"] }
+tauri-plugin-dialog = "2"
 
 [lints.rust]
 unsafe_code = "deny"

@@ -20,8 +20,14 @@ pub const MAX_SESSIONS: usize = 256;
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum SessionEvent {
     Connected,
-    Exited { code: Option<u32> },
-    Error { detail: String },
+    Exited {
+        code: Option<u32>,
+    },
+    Error {
+        detail: String,
+    },
+    /// A network connection dropped (as opposed to the shell exiting).
+    Disconnected,
 }
 
 /// Where a session's output goes. The Tauri implementation sends over IPC
@@ -163,6 +169,10 @@ async fn pump(
             }
             TransportEvent::Error(detail) => {
                 sink.event(SessionEvent::Error { detail });
+                break;
+            }
+            TransportEvent::Disconnected => {
+                sink.event(SessionEvent::Disconnected);
                 break;
             }
         }

@@ -35,9 +35,10 @@ impl ShellRegistry {
     }
 }
 
-struct ChannelSink {
-    data: Channel<Response>,
-    events: Channel<SessionEvent>,
+/// Sends a session's output and events to the view over IPC channels.
+pub struct ChannelSink {
+    pub data: Channel<Response>,
+    pub events: Channel<SessionEvent>,
 }
 
 impl SessionSink for ChannelSink {

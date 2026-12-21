@@ -8,6 +8,7 @@
 
 pub mod local;
 pub mod shells;
+pub mod ssh;
 
 use async_trait::async_trait;
 use tokio::sync::mpsc;
@@ -42,6 +43,8 @@ pub enum TransportEvent {
     Exited { code: Option<u32> },
     /// The transport failed; no more data will follow.
     Error(String),
+    /// A network connection dropped unexpectedly.
+    Disconnected,
 }
 
 #[derive(Debug, thiserror::Error)]

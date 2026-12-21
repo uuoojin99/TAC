@@ -1,0 +1,251 @@
+//! SSH commands: open a session and answer the questions it asks while
+//! connecting (host key, password, passphrase, keyboard-interactive).
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+use tauri::ipc::{Channel, Response};
+use tauri::{AppHandle, Manager, State};
+use tokio::sync::oneshot;
+use zeroize::Zeroizing;
+
+use super::terminal::{validate_size, ChannelSink};
+use crate::error::{AppError, ErrorCode};
+use crate::session::{SessionEvent, SessionManager};
+use crate::transport::ssh::{
+    self, PromptAnswer, Prompter, SshAuth, SshError, SshPrompt, SshTarget,
+};
+
+/// How long a question may stay unanswered before the connection gives up.
+const PROMPT_TIMEOUT: Duration = Duration::from_secs(600);
+/// Limits on an answer from the view.
+const MAX_ANSWER_VALUES: usize = 16;
+const MAX_ANSWER_LEN: usize = 4096;
+
+type Pending = Mutex<HashMap<u32, oneshot::Sender<Option<PromptAnswer>>>>;
+
+/// Questions waiting for an answer from the view, by id.
+#[derive(Default)]
+pub struct PromptBroker {
+    next: AtomicU32,
+    pending: Arc<Pending>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptRequest {
+    id: u32,
+    prompt: SshPrompt,
+}
+
+struct ChannelPrompter {
+    channel: Channel<PromptRequest>,
+    pending: Arc<Pending>,
+    next: Arc<AtomicU32>,
+}
+
+#[async_trait]
+impl Prompter for ChannelPrompter {
+    async fn ask(&self, prompt: SshPrompt) -> Option<PromptAnswer> {
+        let id = self.next.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+        let (tx, rx) = oneshot::channel();
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, tx);
+        let answer = if self.channel.send(PromptRequest { id, prompt }).is_ok() {
+            tokio::time::timeout(PROMPT_TIMEOUT, rx)
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .flatten()
+        } else {
+            None
+        };
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id);
+        answer
+    }
+}
+
+impl PromptBroker {
+    fn prompter(&self, channel: Channel<PromptRequest>) -> ChannelPrompter {
+        // Ids only need to be unique while pending; share one counter.
+        let start = self.next.fetch_add(1 << 16, Ordering::Relaxed);
+        ChannelPrompter {
+            channel,
+            pending: self.pending.clone(),
+            next: Arc::new(AtomicU32::new(start)),
+        }
+    }
+
+    fn answer(&self, id: u32, answer: Option<PromptAnswer>) -> Result<(), AppError> {
+        let sender = self
+            .pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id)
+            .ok_or_else(|| AppError::new(ErrorCode::InvalidInput))?;
+        let _ = sender.send(answer);
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AuthInput {
+    Password,
+    Key { path: String },
+    KeyboardInteractive,
+}
+
+pub fn validate_target(
+    host: &str,
+    port: u16,
+    user: &str,
+    auth: AuthInput,
+) -> Result<SshTarget, AppError> {
+    let auth = match auth {
+        AuthInput::Password => SshAuth::Password,
+        AuthInput::KeyboardInteractive => SshAuth::KeyboardInteractive,
+        AuthInput::Key { path } => SshAuth::Key {
+            path: PathBuf::from(path),
+        },
+    };
+    SshTarget::new(host, port, user, auth)
+        .map_err(|field| AppError::with_detail(ErrorCode::InvalidInput, field))
+}
+
+impl From<SshError> for AppError {
+    fn from(e: SshError) -> Self {
+        match e {
+            SshError::Connect(d) => Self::with_detail(ErrorCode::ConnectFailed, d),
+            SshError::Timeout => Self::new(ErrorCode::ConnectTimeout),
+            // The new fingerprint helps the user compare with the server's.
+            SshError::HostKeyChanged { fingerprint, line } => Self::with_detail(
+                ErrorCode::HostKeyChanged,
+                format!("{fingerprint} (known_hosts:{line})"),
+            ),
+            SshError::HostKeyRejected => Self::new(ErrorCode::HostKeyRejected),
+            SshError::KnownHosts(d) => Self::with_detail(ErrorCode::KnownHostsFailed, d),
+            SshError::AuthFailed => Self::new(ErrorCode::AuthFailed),
+            SshError::Key(d) => Self::with_detail(ErrorCode::KeyFailed, d),
+            SshError::Cancelled => Self::new(ErrorCode::Cancelled),
+            SshError::Protocol(d) => Self::with_detail(ErrorCode::ProtocolError, d),
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // each argument is one Tauri command parameter
+#[tauri::command]
+pub async fn ssh_open(
+    app: AppHandle,
+    sessions: State<'_, SessionManager>,
+    prompts: State<'_, PromptBroker>,
+    host: String,
+    port: u16,
+    user: String,
+    auth: AuthInput,
+    cols: u16,
+    rows: u16,
+    on_data: Channel<Response>,
+    on_event: Channel<SessionEvent>,
+    on_prompt: Channel<PromptRequest>,
+) -> Result<u32, AppError> {
+    let size = validate_size(cols, rows)?;
+    let target = validate_target(&host, port, &user, auth)?;
+    let known_hosts = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| AppError::with_detail(ErrorCode::KnownHostsFailed, e.to_string()))?
+        .join("known_hosts");
+    let prompter = Arc::new(prompts.prompter(on_prompt));
+    tracing::info!(host = %target.host(), port = target.port(), "ssh connecting");
+    let handle = ssh::connect(&target, size, &known_hosts, prompter)
+        .await
+        .map_err(|e| {
+            tracing::info!(host = %target.host(), error = %e, "ssh connect failed");
+            AppError::from(e)
+        })?;
+    let id = sessions.attach(
+        handle,
+        ChannelSink {
+            data: on_data,
+            events: on_event,
+        },
+    )?;
+    tracing::info!(session = id, host = %target.host(), "ssh session opened");
+    Ok(id)
+}
+
+/// Answers a question. `values` carries secrets: they are wiped after use
+/// and never logged.
+#[tauri::command]
+pub async fn ssh_prompt_answer(
+    prompts: State<'_, PromptBroker>,
+    prompt_id: u32,
+    accept: bool,
+    values: Vec<String>,
+) -> Result<(), AppError> {
+    let values: Vec<Zeroizing<String>> = values.into_iter().map(Zeroizing::new).collect();
+    if values.len() > MAX_ANSWER_VALUES || values.iter().any(|v| v.len() > MAX_ANSWER_LEN) {
+        return Err(AppError::with_detail(
+            ErrorCode::InvalidInput,
+            "answer too long",
+        ));
+    }
+    prompts.answer(prompt_id, Some(PromptAnswer { accept, values }))
+}
+
+#[tauri::command]
+pub async fn ssh_prompt_cancel(
+    prompts: State<'_, PromptBroker>,
+    prompt_id: u32,
+) -> Result<(), AppError> {
+    prompts.answer(prompt_id, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn target_errors_become_invalid_input() {
+        let err = validate_target("bad host", 22, "u", AuthInput::Password).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidInput);
+        assert_eq!(err.detail.as_deref(), Some("host"));
+        assert!(validate_target(
+            "h",
+            22,
+            "u",
+            AuthInput::Key {
+                path: r"C:\keys\id".into()
+            }
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn unknown_prompt_ids_are_rejected() {
+        let broker = PromptBroker::default();
+        assert_eq!(
+            broker.answer(7, None).unwrap_err().code,
+            ErrorCode::InvalidInput
+        );
+    }
+
+    #[test]
+    fn auth_input_shape() {
+        let a: AuthInput = serde_json::from_str(r#"{"kind":"key","path":"C:\\k"}"#).unwrap();
+        assert!(matches!(a, AuthInput::Key { .. }));
+        let a: AuthInput = serde_json::from_str(r#"{"kind":"keyboardInteractive"}"#).unwrap();
+        assert!(matches!(a, AuthInput::KeyboardInteractive));
+    }
+}
