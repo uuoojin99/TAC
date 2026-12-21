@@ -7,14 +7,14 @@
 
 ## 0. 프로젝트 기반
 
-- [ ] Tauri 2 + React + TypeScript + Vite 프로젝트 생성
-- [ ] ESLint, Prettier, Vitest 설정
-- [ ] react-i18next 설정 (ko, en 리소스, 언어 전환 설정)
-- [ ] CLAUDE.md
-- [ ] docs/ROADMAP.md
-- [ ] GitHub Actions CI (windows-latest, PR·push, fmt·clippy·test·lint·typecheck·audit)
-- [ ] .gitignore, README
-- [ ] **완료 조건:** 빈 창이 뜨고 언어 전환이 동작한다. CI가 통과한다.
+- [x] Tauri 2 + React + TypeScript + Vite 프로젝트 생성
+- [x] ESLint, Prettier, Vitest 설정
+- [x] react-i18next 설정 (ko, en 리소스, 언어 전환 설정)
+- [x] CLAUDE.md
+- [x] docs/ROADMAP.md
+- [x] GitHub Actions CI (windows-latest, PR·push, fmt·clippy·test·lint·typecheck·audit)
+- [x] .gitignore, README
+- [x] **완료 조건:** 빈 창이 뜨고 언어 전환이 동작한다. CI가 통과한다.
 
 ## 1. 터미널 코어와 로컬 셸
 
