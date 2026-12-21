@@ -1,0 +1,15 @@
+{
+  "app": {
+    "title": "TAC",
+    "welcome": "Integrated remote terminal",
+    "placeholder": "No sessions open yet."
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "languages": {
+      "ko": "한국어",
+      "en": "English"
+    }
+  }
+}

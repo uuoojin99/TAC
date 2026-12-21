@@ -1,0 +1,15 @@
+{
+  "app": {
+    "title": "TAC",
+    "welcome": "통합 원격 터미널",
+    "placeholder": "아직 열린 세션이 없습니다."
+  },
+  "settings": {
+    "title": "설정",
+    "language": "언어",
+    "languages": {
+      "ko": "한국어",
+      "en": "English"
+    }
+  }
+}
