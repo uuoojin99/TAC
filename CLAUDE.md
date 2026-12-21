@@ -35,7 +35,7 @@ src-tauri/src/
 src-tauri/capabilities/  창별 권한. 새 command는 build.rs COMMANDS와 여기 allow-* 둘 다 추가
 src/
   components/  공용 UI
-  features/    terminal, settings ... (sessions, files, snippets는 이후 단계)
+  features/    terminal, workspace(탭·분할), keybindings, settings ... (sessions, files, snippets는 이후 단계)
   i18n/        i18n 초기화와 locales/{ko,en}.json
   lib/
 test-env/      테스트 서버 (3단계부터)
@@ -50,11 +50,15 @@ docs/
 - 셸 실행 파일 경로는 Rust에만 있다. 프런트는 셸 ID만 보낸다.
 - ConPTY는 시작할 때 커서 위치 요청(`ESC[6n`)을 보내고 응답을 기다린다. xterm.js가 응답하므로 앱에선 문제없고, 테스트에서는 직접 응답해야 한다.
 
-## 단축키 (1단계 기준, 2단계에서 설정 가능하게)
+## 탭·분할·단축키
 
-- 복사·붙여넣기는 Ctrl+Shift+C / Ctrl+Shift+V만. Ctrl+C·Ctrl+V는 셸로 그대로 보낸다(^C, ^V).
-- Ctrl+Shift+F 검색, 우클릭은 메뉴(복사·붙여넣기·검색).
-- 터미널 글꼴·테마 설정은 5단계 저장소 전까지 localStorage에 둔다.
+- 분할은 이진 트리(`workspace/layout.ts`), 탭 상태는 reducer(`workspace/model.ts`). "row"는 좌우, "column"은 상하.
+- 모든 탭의 칸을 한 층에 절대 위치로 그리고 칸 ID를 key로 쓴다. 분할해도 `TerminalView`가 다시 마운트되지 않아 셸이 유지된다. 숨은 탭은 `visibility:hidden`, 크기가 0이면 fit하지 않는다.
+- 셸이 실행 중일 때만 칸·탭·창 닫기를 확인한다. 창은 `onCloseRequested` + `destroy()`(`core:window:allow-destroy`).
+- 단축키는 `keybindings/keybindings.ts`에 명령으로 정의하고 `e.code` 기준으로 맞춘다(한글 IME와 무관). 기본값은 Windows Terminal과 같다. 터미널 안에서 잡은 키는 preventDefault하고, 창 수준 처리기는 `defaultPrevented`면 건너뛴다.
+- 단축키는 Ctrl이나 Alt를 포함해야 하고, 기능 키만 단독 허용. 겹치면 설정 화면에서 경고한다.
+- 복사·붙여넣기·검색 기본값은 Ctrl+Shift+C/V/F. 일반 Ctrl+C·Ctrl+V는 항상 셸로 보낸다(^C, ^V). 우클릭은 메뉴.
+- 터미널 설정, 단축키, 기본 셸은 5단계 저장소 전까지 localStorage에 둔다. 탭 배치는 저장하지 않는다.
 
 ## 보안 규칙 (항상)
 
