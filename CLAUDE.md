@@ -1,0 +1,78 @@
+# CLAUDE.md
+
+윈도우용 통합 원격 접속 프로그램. 하나의 앱에서 여러 원격 세션, 파일 전송, 편의·보안 기능을 제공한다. 최종 목표는 일반 사용자 판매(winget 배포), 테스트 기간에는 공개 GitHub Releases로 배포한다. 진행 상황은 [docs/ROADMAP.md](docs/ROADMAP.md)에 있다.
+
+## 지원 범위
+
+- 터미널: SSH, 로컬 셸(PowerShell·cmd·WSL), Telnet, 시리얼(COM)
+- 파일: SFTP, SCP, FTP, FTPS
+- 세션 관리(폴더·태그 트리, 검색, 탭, 분할, 동시 입력), 파일 사이드 패널(현재 경로 추적, 전송 대기열), 스니펫·매크로·히스토리, 자격 증명 암호화·SSH 키·에이전트·호스트 키 검증·점프 호스트·포트 포워딩
+
+## 기술 스택 (확정)
+
+Tauri 2 · Rust + tokio · React + TypeScript + Vite · xterm.js(fit, search, webgl) · react-i18next(ko, en). 윈도우 MSVC 툴체인에서 개발한다.
+
+후보 크레이트(추가 전 버전·유지보수·라이선스 확인): russh, russh-sftp, portable-pty, serialport, suppaftp, argon2, chacha20poly1305, zeroize, keyring, rusqlite. Telnet은 필요하면 최소 옵션 협상(ECHO, SGA, NAWS, TTYPE)을 직접 구현한다.
+
+## 아키텍처 원칙
+
+1. 프로토콜은 두 추상화 뒤에 둔다. 새 프로토콜은 구현체만 추가하고 UI는 고치지 않는다.
+   - `TerminalTransport`: 비동기 읽기·쓰기, resize, close, 상태 이벤트. (SSH, 로컬 셸, Telnet, 시리얼)
+   - `FileProvider`: list, stat, 읽기·쓰기 스트림, mkdir, rename, delete, chmod(지원 시) + 기능 플래그. (SFTP, SCP, FTP, FTPS)
+2. 비밀(비밀번호, 개인 키, 패스프레이즈, 마스터 키)은 Rust 안에만 둔다. 프런트엔드는 세션 ID와 표시용 정보만 다룬다. 쓴 비밀은 `zeroize`로 지운다.
+3. 명령은 Tauri command, 입력값은 Rust에서 검증. 터미널 데이터는 세션별 이벤트·채널로 스트리밍하고 버퍼링·배압을 처리한다. capability는 최소 범위로만 연다.
+
+## 폴더 구조
+
+```
+src-tauri/src/
+  transport/   터미널 프로토콜
+  files/       파일 프로토콜
+  vault/       암호화 저장소
+  session/     세션 모델·저장
+  commands/    Tauri command
+src/
+  components/  공용 UI
+  features/    terminal, sessions, files, snippets, settings ...
+  i18n/        i18n 초기화와 locales/{ko,en}.json
+  lib/
+test-env/      테스트 서버 (Docker)
+docs/
+```
+
+## 보안 규칙 (항상)
+
+- 자격 증명 저장소: Argon2id 키 유도, XChaCha20-Poly1305 암호화. "이 PC에서 기억하기"(사용자 선택)는 유도 키를 Windows 자격 증명 관리자(DPAPI)에 보관.
+- 호스트 키: 첫 접속 시 지문 확인, 키 변경 시 연결 차단·경고. known_hosts는 앱 전용 파일, `~/.ssh/known_hosts`는 가져오기만.
+- 로그·히스토리: 비밀은 어떤 로그에도 남기지 않는다. 히스토리는 암호화 저장소에 보관, 비밀번호 프롬프트 입력은 기록하지 않음, 세션별로 기록 끄기 가능.
+- FTP(평문)·Telnet은 연결마다 비암호화 경고. FTPS 인증서 검증 기본 켬.
+- 동시 입력 중에는 눈에 띄는 표시와 대상 세션 목록을 항상 보인다.
+- CI에서 `cargo audit`, `npm audit`. `unsafe`는 꼭 필요할 때만, 이유를 주석으로.
+
+## 작업 규칙
+
+- 단계 시작 전 짧은 계획, 설계 결정은 먼저 묻는다. 단계가 끝나면 바뀐 점과 확인 방법을 보고하고 멈춘다.
+- 커밋은 작게, Conventional Commits(`feat:`, `fix:`, `chore:`, `docs:` ...).
+- 단계가 끝나면 ROADMAP 체크박스, 구조·규칙이 바뀌면 이 문서를 갱신한다.
+- 사용자에게 보이는 문자열은 코드에 직접 쓰지 않는다. 새 문자열은 항상 `ko`, `en` 두 파일에 함께 추가한다.
+- 확실하지 않은 라이브러리 API는 문서나 소스를 확인한다.
+- 승인 없이 하지 않는 일: 단계 범위를 넘는 기능, 큰 의존성 추가, 저장소 설정 변경, 태그 push·릴리스 생성.
+
+## 명령
+
+```powershell
+npm install                 # 의존성 설치
+npm run tauri dev           # 개발 실행
+npm run tauri build         # 설치 파일 빌드
+
+npm run lint                # ESLint
+npm run format:check        # Prettier 검사 (format 으로 수정)
+npm run typecheck           # tsc --noEmit
+npm test                    # Vitest
+
+cd src-tauri
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo audit                 # cargo install cargo-audit 필요
+```
