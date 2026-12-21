@@ -1,0 +1,27 @@
+[package]
+name = "tac"
+version = "0.1.0"
+description = "Integrated remote terminal for Windows"
+authors = ["uuoojin99"]
+edition = "2021"
+rust-version = "1.85"
+publish = false
+
+[lib]
+# The `_lib` suffix avoids a name clash between the lib and bin targets on Windows.
+name = "tac_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

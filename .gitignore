@@ -1,0 +1,33 @@
+# dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# logs
+*.log
+npm-debug.log*
+
+# editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# local secrets and test data (never commit credentials or keys)
+.env
+.env.*
+!.env.example
+*.pem
+*.ppk
+test-env/**/keys/
+test-env/**/*_key
+test-env/**/*_key.pub
+
+# Claude Code local settings
+.claude/settings.local.json
