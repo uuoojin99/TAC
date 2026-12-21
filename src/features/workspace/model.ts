@@ -1,0 +1,235 @@
+/**
+ * Tabs and their split layouts. A pure reducer: ids are created by the
+ * caller and passed in actions, so every transition is deterministic.
+ */
+import {
+  neighbor,
+  pane,
+  paneIds,
+  removePane,
+  resizePane,
+  setRatio,
+  splitPane,
+  type Direction,
+  type LayoutNode,
+  type PaneId,
+  type SplitDirection,
+} from "./layout";
+
+export interface PaneInfo {
+  shellId: string;
+}
+
+export interface Tab {
+  id: string;
+  /** Set by the user; `null` means "use the active pane's shell name". */
+  title: string | null;
+  root: LayoutNode;
+  activePane: PaneId;
+}
+
+export interface WorkspaceState {
+  tabs: Tab[];
+  activeTab: string | null;
+  panes: Record<PaneId, PaneInfo>;
+}
+
+export const emptyWorkspace: WorkspaceState = { tabs: [], activeTab: null, panes: {} };
+
+export type WorkspaceAction =
+  | { type: "newTab"; tabId: string; paneId: PaneId; shellId: string }
+  | { type: "duplicateTab"; tabId: string; paneId: PaneId }
+  | { type: "closeTab"; tabId: string }
+  | { type: "closePane"; paneId: PaneId }
+  | { type: "selectTab"; tabId: string }
+  | { type: "cycleTab"; offset: 1 | -1 }
+  | { type: "moveTab"; tabId: string; toIndex: number }
+  | { type: "renameTab"; tabId: string; title: string | null }
+  | {
+      type: "split";
+      direction: SplitDirection;
+      paneId: PaneId;
+      splitId: string;
+    }
+  | { type: "focusPane"; paneId: PaneId }
+  | { type: "focusDirection"; direction: Direction }
+  | { type: "resizePane"; direction: Direction }
+  | { type: "setRatio"; tabId: string; splitId: string; ratio: number };
+
+export function activeTabOf(state: WorkspaceState): Tab | null {
+  return state.tabs.find((t) => t.id === state.activeTab) ?? null;
+}
+
+export function tabOfPane(state: WorkspaceState, paneId: PaneId): Tab | null {
+  return state.tabs.find((t) => paneIds(t.root).includes(paneId)) ?? null;
+}
+
+const MAX_TITLE = 100;
+
+/** First pane of the subtree next to `target` in its parent split. */
+function siblingPane(root: LayoutNode, target: PaneId): PaneId | null {
+  if (root.type === "pane") return null;
+  const [a, b] = root.children;
+  if (a.type === "pane" && a.id === target) return paneIds(b)[0] ?? null;
+  if (b.type === "pane" && b.id === target) return paneIds(a).at(-1) ?? null;
+  return siblingPane(a, target) ?? siblingPane(b, target);
+}
+
+function updateTab(state: WorkspaceState, tabId: string, fn: (t: Tab) => Tab): WorkspaceState {
+  let changed = false;
+  const tabs = state.tabs.map((t) => {
+    if (t.id !== tabId) return t;
+    const next = fn(t);
+    changed ||= next !== t;
+    return next;
+  });
+  return changed ? { ...state, tabs } : state;
+}
+
+function withoutPanes(panes: Record<PaneId, PaneInfo>, ids: PaneId[]): Record<PaneId, PaneInfo> {
+  const next = { ...panes };
+  for (const id of ids) delete next[id];
+  return next;
+}
+
+function closeTab(state: WorkspaceState, tabId: string): WorkspaceState {
+  const index = state.tabs.findIndex((t) => t.id === tabId);
+  if (index < 0) return state;
+  const tab = state.tabs[index]!;
+  const tabs = state.tabs.filter((t) => t.id !== tabId);
+  let activeTab = state.activeTab;
+  if (activeTab === tabId) {
+    // Like a browser: the tab to the right, else the one to the left.
+    activeTab = (tabs[index] ?? tabs[index - 1])?.id ?? null;
+  }
+  return { tabs, activeTab, panes: withoutPanes(state.panes, paneIds(tab.root)) };
+}
+
+export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
+  switch (action.type) {
+    case "newTab": {
+      const tab: Tab = {
+        id: action.tabId,
+        title: null,
+        root: pane(action.paneId),
+        activePane: action.paneId,
+      };
+      const index = state.tabs.findIndex((t) => t.id === state.activeTab);
+      const tabs = [...state.tabs];
+      tabs.splice(index < 0 ? tabs.length : index + 1, 0, tab);
+      return {
+        tabs,
+        activeTab: tab.id,
+        panes: { ...state.panes, [action.paneId]: { shellId: action.shellId } },
+      };
+    }
+
+    case "duplicateTab": {
+      const tab = activeTabOf(state);
+      const info = tab && state.panes[tab.activePane];
+      if (!tab || !info) return state;
+      const next = workspaceReducer(state, {
+        type: "newTab",
+        tabId: action.tabId,
+        paneId: action.paneId,
+        shellId: info.shellId,
+      });
+      return tab.title === null
+        ? next
+        : updateTab(next, action.tabId, (t) => ({ ...t, title: tab.title }));
+    }
+
+    case "closeTab":
+      return closeTab(state, action.tabId);
+
+    case "closePane": {
+      const tab = tabOfPane(state, action.paneId);
+      if (!tab) return state;
+      const root = removePane(tab.root, action.paneId);
+      if (root === null) return closeTab(state, tab.id);
+      const remaining = paneIds(root);
+      // The pane that takes over the closed pane's space gets the focus.
+      const activePane =
+        tab.activePane === action.paneId
+          ? (siblingPane(tab.root, action.paneId) ?? remaining[0]!)
+          : tab.activePane;
+      const next = updateTab(state, tab.id, (t) => ({
+        ...t,
+        root,
+        activePane: remaining.includes(activePane) ? activePane : remaining[0]!,
+      }));
+      return { ...next, panes: withoutPanes(next.panes, [action.paneId]) };
+    }
+
+    case "selectTab":
+      return state.tabs.some((t) => t.id === action.tabId) && state.activeTab !== action.tabId
+        ? { ...state, activeTab: action.tabId }
+        : state;
+
+    case "cycleTab": {
+      if (state.tabs.length < 2) return state;
+      const index = state.tabs.findIndex((t) => t.id === state.activeTab);
+      const n = state.tabs.length;
+      return { ...state, activeTab: state.tabs[(index + action.offset + n) % n]!.id };
+    }
+
+    case "moveTab": {
+      const from = state.tabs.findIndex((t) => t.id === action.tabId);
+      if (from < 0) return state;
+      const to = Math.max(0, Math.min(state.tabs.length - 1, action.toIndex));
+      if (from === to) return state;
+      const tabs = [...state.tabs];
+      const [tab] = tabs.splice(from, 1);
+      tabs.splice(to, 0, tab!);
+      return { ...state, tabs };
+    }
+
+    case "renameTab": {
+      const title = action.title?.trim().slice(0, MAX_TITLE) || null;
+      return updateTab(state, action.tabId, (t) => (t.title === title ? t : { ...t, title }));
+    }
+
+    case "split": {
+      const tab = activeTabOf(state);
+      const info = tab && state.panes[tab.activePane];
+      if (!tab || !info) return state;
+      const next = updateTab(state, tab.id, (t) => ({
+        ...t,
+        root: splitPane(t.root, t.activePane, action.direction, action.paneId, action.splitId),
+        activePane: action.paneId,
+      }));
+      return { ...next, panes: { ...next.panes, [action.paneId]: { shellId: info.shellId } } };
+    }
+
+    case "focusPane": {
+      const tab = tabOfPane(state, action.paneId);
+      if (!tab) return state;
+      const next = updateTab(state, tab.id, (t) =>
+        t.activePane === action.paneId ? t : { ...t, activePane: action.paneId },
+      );
+      return next.activeTab === tab.id ? next : { ...next, activeTab: tab.id };
+    }
+
+    case "focusDirection": {
+      const tab = activeTabOf(state);
+      if (!tab) return state;
+      const target = neighbor(tab.root, tab.activePane, action.direction);
+      return target ? workspaceReducer(state, { type: "focusPane", paneId: target }) : state;
+    }
+
+    case "resizePane": {
+      const tab = activeTabOf(state);
+      if (!tab) return state;
+      return updateTab(state, tab.id, (t) => {
+        const root = resizePane(t.root, t.activePane, action.direction);
+        return root === t.root ? t : { ...t, root };
+      });
+    }
+
+    case "setRatio":
+      return updateTab(state, action.tabId, (t) => {
+        const root = setRatio(t.root, action.splitId, action.ratio);
+        return root === t.root ? t : { ...t, root };
+      });
+  }
+}
