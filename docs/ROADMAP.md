@@ -34,12 +34,13 @@
 
 ## 3. SSH 터미널
 
-- [ ] 빠른 연결 창 (호스트, 포트, 사용자 이름)
-- [ ] 인증: 비밀번호, 키 파일(OpenSSH·PuTTY ppk), keyboard-interactive
-- [ ] 호스트 키 확인 흐름
-- [ ] keepalive, 끊김 표시, 수동 재연결
-- [ ] test-env/ docker compose OpenSSH 서버 (비밀번호 계정, 키 계정)
+- [x] 빠른 연결 창 (호스트, 포트, 사용자 이름)
+- [x] 인증: 비밀번호, 키 파일(OpenSSH·PuTTY ppk), keyboard-interactive
+- [x] 호스트 키 확인 흐름
+- [x] keepalive, 끊김 표시, 수동 재연결
+- [ ] test-env/ docker compose OpenSSH 서버 (비밀번호 계정, 키 계정) — 사용자 요청으로 이번에는 건너뜀
 - [ ] **완료 조건:** 두 인증 방식으로 접속된다. 호스트 키가 바뀌면 접속이 막힌다. 연결 로직 통합 테스트가 있다.
+  - 실제 서버 접속 확인과 통합 테스트(내장 SSH 서버)는 테스트 서버를 준비할 때 함께 한다. 지금은 입력 검증·오류 변환·화면 흐름 단위 테스트만 있다.
 
 ## 4. 테스트 배포 파이프라인
 

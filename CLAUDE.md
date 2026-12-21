@@ -26,7 +26,7 @@ Tauri 2 · Rust + tokio · React + TypeScript + Vite · xterm.js(fit, search, we
 
 ```
 src-tauri/src/
-  transport/   터미널 프로토콜. mod.rs(trait), local.rs(ConPTY), shells.rs(셸 감지)
+  transport/   터미널 프로토콜. mod.rs(trait), local.rs(ConPTY), shells.rs(셸 감지), ssh.rs(russh)
   files/       파일 프로토콜 (7단계)
   vault/       암호화 저장소 (5단계)
   session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs). 세션 저장은 5단계
@@ -49,6 +49,14 @@ docs/
 - 입력: 프런트 InputQueue가 순서대로 하나씩 `terminal_write`. 입력 내용은 로그에 남기지 않는다.
 - 셸 실행 파일 경로는 Rust에만 있다. 프런트는 셸 ID만 보낸다.
 - ConPTY는 시작할 때 커서 위치 요청(`ESC[6n`)을 보내고 응답을 기다린다. xterm.js가 응답하므로 앱에선 문제없고, 테스트에서는 직접 응답해야 한다.
+
+## SSH
+
+- russh는 `default-features = false`에 `ring` 암호 모듈을 쓴다(aws-lc-rs는 윈도우에서 CMake·NASM이 필요).
+- 연결 중 사용자에게 물을 것(새 호스트 키, 비밀번호, 패스프레이즈, keyboard-interactive)은 `Prompter`로 묻는다. Tauri에서는 `ssh_open`의 `on_prompt` 채널로 질문을 보내고 `ssh_prompt_answer`·`ssh_prompt_cancel`로 답을 받는다. 답이 없으면 10분 뒤 취소.
+- 답으로 온 비밀은 `Zeroizing<String>`으로 감싸고 로그에 남기지 않는다. 프런트는 비밀 입력칸을 비제어 input으로 두고 보낸 뒤 바로 비운다. 연결 정보(`SshTarget`)에는 비밀이 없다.
+- 호스트 키는 앱 데이터 폴더의 `known_hosts`(OpenSSH 형식)에 저장한다. 처음이면 지문(SHA256)을 보여 주고 확인을 받고, 다르면 `host_key_changed`로 연결을 막는다.
+- 연결이 끊기면 `TransportEvent::Disconnected` → `SessionEvent::Disconnected`. 화면은 "다시 연결" 버튼을 보인다. keepalive 30초, 3번 응답 없으면 끊김.
 
 ## 탭·분할·단축키
 
