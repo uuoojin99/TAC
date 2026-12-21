@@ -18,10 +18,11 @@
 
 ## 1. 터미널 코어와 로컬 셸
 
-- [ ] `TerminalTransport` trait 정의
-- [ ] xterm.js 터미널 컴포넌트 (크기 맞춤, 검색, 복사·붙여넣기, 글꼴·테마)
-- [ ] 로컬 셸 (PowerShell, cmd, WSL 배포판 자동 감지) ConPTY 연결
-- [ ] **완료 조건:** PowerShell에서 vim, WSL에서 htop 같은 전체 화면 프로그램과 한글 입출력이 정상 동작한다.
+- [x] `TerminalTransport` trait 정의
+- [x] xterm.js 터미널 컴포넌트 (크기 맞춤, 검색, 복사·붙여넣기, 글꼴·테마)
+- [x] 로컬 셸 (PowerShell, cmd, WSL 배포판 자동 감지) ConPTY 연결
+- [ ] **완료 조건:** PowerShell에서 vim 같은 전체 화면 프로그램과 한글 입출력이 정상 동작한다. (사용자 확인 대기)
+  - WSL을 쓰지 않기로 해서 `htop` 확인은 3단계에서 VMware 리눅스에 SSH로 접속해 한다. WSL 감지는 단위 테스트로만 검증한다.
 
 ## 2. 탭과 화면 분할
 

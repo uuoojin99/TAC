@@ -26,19 +26,35 @@ Tauri 2 · Rust + tokio · React + TypeScript + Vite · xterm.js(fit, search, we
 
 ```
 src-tauri/src/
-  transport/   터미널 프로토콜
-  files/       파일 프로토콜
-  vault/       암호화 저장소
-  session/     세션 모델·저장
-  commands/    Tauri command
+  transport/   터미널 프로토콜. mod.rs(trait), local.rs(ConPTY), shells.rs(셸 감지)
+  files/       파일 프로토콜 (7단계)
+  vault/       암호화 저장소 (5단계)
+  session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs). 세션 저장은 5단계
+  commands/    Tauri command. 입력 검증은 여기서
+  error.rs     프런트로 보내는 오류 (code + detail). 프런트가 code를 번역해서 보여 준다
+src-tauri/capabilities/  창별 권한. 새 command는 build.rs COMMANDS와 여기 allow-* 둘 다 추가
 src/
   components/  공용 UI
-  features/    terminal, sessions, files, snippets, settings ...
+  features/    terminal, settings ... (sessions, files, snippets는 이후 단계)
   i18n/        i18n 초기화와 locales/{ko,en}.json
   lib/
-test-env/      테스트 서버 (Docker)
+test-env/      테스트 서버 (3단계부터)
 docs/
 ```
+
+## 터미널 데이터 흐름
+
+- 출력: transport → (bounded mpsc) → session pump → 세션별 Tauri Channel(바이너리) → xterm.write
+- 배압: 프런트가 xterm에 그린 바이트를 `terminal_ack`로 알린다. 미확인 512KiB 초과 시 pump가 멈추고 128KiB 이하에서 재개. pump가 멈추면 PTY 읽기도 막힌다.
+- 입력: 프런트 InputQueue가 순서대로 하나씩 `terminal_write`. 입력 내용은 로그에 남기지 않는다.
+- 셸 실행 파일 경로는 Rust에만 있다. 프런트는 셸 ID만 보낸다.
+- ConPTY는 시작할 때 커서 위치 요청(`ESC[6n`)을 보내고 응답을 기다린다. xterm.js가 응답하므로 앱에선 문제없고, 테스트에서는 직접 응답해야 한다.
+
+## 단축키 (1단계 기준, 2단계에서 설정 가능하게)
+
+- 복사·붙여넣기는 Ctrl+Shift+C / Ctrl+Shift+V만. Ctrl+C·Ctrl+V는 셸로 그대로 보낸다(^C, ^V).
+- Ctrl+Shift+F 검색, 우클릭은 메뉴(복사·붙여넣기·검색).
+- 터미널 글꼴·테마 설정은 5단계 저장소 전까지 localStorage에 둔다.
 
 ## 보안 규칙 (항상)
 
