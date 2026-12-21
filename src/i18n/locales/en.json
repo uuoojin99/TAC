@@ -33,7 +33,9 @@
       "close": "Close find",
       "count": "{{current}}/{{total}}",
       "noResults": "No results"
-    }
+    },
+    "disconnected": "The connection was lost.",
+    "reconnect": "Reconnect"
   },
   "settings": {
     "title": "Settings",
@@ -63,7 +65,16 @@
     "spawn_failed": "The shell could not be started.",
     "closed": "The session is closed.",
     "io": "An input/output error occurred.",
-    "unknown": "An unknown error occurred."
+    "unknown": "An unknown error occurred.",
+    "connect_failed": "Could not connect to the server.",
+    "connect_timeout": "The server did not respond. Check the address and port.",
+    "host_key_changed": "Warning: the server's host key does not match the saved key. The server may have been replaced, or someone may be intercepting the connection, so the connection was blocked. Confirm the new fingerprint with the server's administrator.",
+    "host_key_rejected": "The host key was not trusted, so the connection was not made.",
+    "known_hosts_failed": "Could not read or write the host key file.",
+    "auth_failed": "Authentication failed. Check the user name and credentials.",
+    "key_failed": "Could not read the key file.",
+    "cancelled": "The connection was cancelled.",
+    "protocol_error": "An SSH protocol error occurred."
   },
   "tabs": {
     "label": "Tabs",
@@ -114,5 +125,47 @@
     "needsModifier": "Include Ctrl or Alt. Function keys (F1–F24) can be used alone.",
     "conflict": "Also used by {{commands}}",
     "reset": "Reset all to defaults"
+  },
+  "ssh": {
+    "newConnection": "SSH connection…",
+    "connectTitle": "SSH connection",
+    "host": "Host",
+    "port": "Port",
+    "user": "User name",
+    "auth": "Authentication",
+    "authKinds": {
+      "password": "Password",
+      "key": "Key file",
+      "keyboardInteractive": "Keyboard-interactive"
+    },
+    "keyFile": "Private key file",
+    "browse": "Browse…",
+    "secretHint": "Passwords and passphrases are asked for while connecting and are not saved.",
+    "connect": "Connect",
+    "cancel": "Cancel",
+    "connecting": "Connecting to {{target}}…",
+    "invalid": {
+      "host": "Check the host name or IP address.",
+      "port": "The port must be a number from 1 to 65535.",
+      "user": "Enter a user name without spaces.",
+      "keyPath": "Enter the full path of the key file, or choose it with Browse."
+    },
+    "prompt": {
+      "title": {
+        "hostKeyUnknown": "New server",
+        "password": "Password",
+        "passphrase": "Key passphrase",
+        "keyboardInteractive": "Server authentication"
+      },
+      "hostKeyUnknown": "This is the first connection to {{host}}:{{port}}. Check that the fingerprint below matches the server's before trusting it.",
+      "algorithm": "Key type",
+      "fingerprint": "Fingerprint",
+      "hostKeyHint": "If you trust it, the key is remembered and the connection is blocked if it ever changes.",
+      "trust": "Trust and connect",
+      "password": "Password for {{user}}@{{host}}",
+      "passphrase": "Passphrase for {{path}}",
+      "retry": "That was not accepted. Please try again.",
+      "submit": "OK"
+    }
   }
 }

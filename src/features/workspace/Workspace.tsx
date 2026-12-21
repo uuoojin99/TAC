@@ -14,6 +14,8 @@ import { commandFor, getBindings, type Command } from "../keybindings/keybinding
 import type { ShellInfo } from "../terminal/api";
 import { TerminalView } from "../terminal/TerminalView";
 import { computeRects, paneIds, type Direction, type PaneId } from "./layout";
+import { targetLabel, type SshTarget } from "../ssh/api";
+import { SshConnectDialog } from "../ssh/SshConnectDialog";
 import { TabBar } from "./TabBar";
 import { useCloseGuard } from "./useCloseGuard";
 import {
@@ -65,11 +67,14 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
         type: "newTab",
         tabId: newId("t"),
         paneId: newId("p"),
-        shellId,
+        target: { kind: "local", shellId },
       }),
   );
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [sshDialog, setSshDialog] = useState(false);
+  // The last SSH connection, to prefill the dialog. Kept only while the app runs.
+  const [lastSsh, setLastSsh] = useState<SshTarget | undefined>(undefined);
   // Bumped to give keyboard focus back to the active terminal (after a
   // rename or a dialog), since those take focus away from it.
   const [focusRequest, setFocusRequest] = useState(0);
@@ -118,7 +123,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
         type: "newTab",
         tabId: newId("t"),
         paneId: newId("p"),
-        shellId: shellId ?? defaultShellId,
+        target: { kind: "local", shellId: shellId ?? defaultShellId },
       }),
     [defaultShellId],
   );
@@ -169,7 +174,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
   // terminal already handled arrive with defaultPrevented set.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || confirm) return;
+      if (e.defaultPrevented || confirm || sshDialog) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, select, textarea:not(.xterm-helper-textarea)")) return;
       const command = commandFor(getBindings(), e);
@@ -179,7 +184,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [runCommand, confirm]);
+  }, [runCommand, confirm, sshDialog]);
 
   useCloseGuard(
     () => running.current.size > 0,
@@ -188,7 +193,9 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
 
   const shellById = useMemo(() => new Map(shells.map((s) => [s.id, s])), [shells]);
   const autoTitle = (paneId: PaneId) => {
-    const shell = shellById.get(state.panes[paneId]?.shellId ?? "");
+    const target = state.panes[paneId]?.target;
+    if (target?.kind === "ssh") return targetLabel(target);
+    const shell = target && shellById.get(target.shellId);
     return shell ? shellLabel(shell) : t("tabs.untitled");
   };
 
@@ -270,6 +277,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
           }}
           onMove={(tabId, toIndex) => dispatch({ type: "moveTab", tabId, toIndex })}
           onNewTab={newTab}
+          onSshConnect={() => setSshDialog(true)}
         />
         {toolbarEnd}
       </div>
@@ -301,7 +309,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
               aria-hidden={!visible}
             >
               <TerminalView
-                shellId={state.panes[paneId]!.shellId}
+                target={state.panes[paneId]!.target}
                 windowsBuild={windowsBuild}
                 active={active}
                 visible={visible}
@@ -328,6 +336,25 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
           />
         ))}
       </div>
+      {sshDialog && (
+        <SshConnectDialog
+          initial={lastSsh}
+          onCancel={() => {
+            setSshDialog(false);
+            refocus();
+          }}
+          onConnect={(target) => {
+            setSshDialog(false);
+            setLastSsh(target);
+            dispatch({
+              type: "newTab",
+              tabId: newId("t"),
+              paneId: newId("p"),
+              target: { kind: "ssh", ...target },
+            });
+          }}
+        />
+      )}
       {confirm && (
         <ConfirmDialog
           title={t("confirm.title")}

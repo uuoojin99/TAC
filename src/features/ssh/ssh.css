@@ -1,0 +1,105 @@
+.ssh-connect,
+.ssh-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(460px, 92vw);
+  text-align: left;
+}
+
+.ssh-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.ssh-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.ssh-field.grow {
+  flex: 1;
+}
+
+.ssh-field.port {
+  width: 80px;
+}
+
+.ssh-field input {
+  padding: 5px 8px;
+  font: inherit;
+}
+
+.ssh-field input[aria-invalid="true"] {
+  outline: 2px solid #dc2626;
+}
+
+.ssh-auth {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.ssh-auth label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ssh-browse {
+  padding: 5px 10px;
+  font: inherit;
+}
+
+.ssh-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ssh-error {
+  margin: 0;
+  color: #dc2626;
+  font-size: 13px;
+}
+
+.ssh-instructions {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.ssh-fingerprint {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.ssh-fingerprint dd {
+  margin: 0;
+  word-break: break-all;
+}
+
+.ssh-prompt-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 45%);
+}
+
+.dialog-buttons .primary.safe {
+  background: #0284c7;
+  border-color: #0369a1;
+}

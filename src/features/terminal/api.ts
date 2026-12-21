@@ -11,7 +11,8 @@ export interface ShellInfo {
 export type SessionEvent =
   | { type: "connected" }
   | { type: "exited"; code: number | null }
-  | { type: "error"; detail: string };
+  | { type: "error"; detail: string }
+  | { type: "disconnected" };
 
 export type ErrorCode =
   | "invalid_input"
@@ -20,7 +21,16 @@ export type ErrorCode =
   | "too_many_sessions"
   | "spawn_failed"
   | "closed"
-  | "io";
+  | "io"
+  | "connect_failed"
+  | "connect_timeout"
+  | "host_key_changed"
+  | "host_key_rejected"
+  | "known_hosts_failed"
+  | "auth_failed"
+  | "key_failed"
+  | "cancelled"
+  | "protocol_error";
 
 export interface AppError {
   code: ErrorCode;

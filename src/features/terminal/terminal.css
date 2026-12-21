@@ -117,3 +117,9 @@
   font: inherit;
   font-size: 12px;
 }
+
+.context-menu .menu-separator {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}

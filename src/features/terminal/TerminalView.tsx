@@ -8,6 +8,9 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
 import { commandFor, getBindings, useBindings, type Command } from "../keybindings/keybindings";
+import { sshApi, targetLabel, type PromptRequest } from "../ssh/api";
+import { SshPromptView } from "../ssh/SshPromptView";
+import type { SessionTarget } from "../workspace/model";
 import { terminalApi, type SessionEvent } from "./api";
 import { ContextMenu } from "./ContextMenu";
 import { describeError } from "./errors";
@@ -22,10 +25,11 @@ type Status =
   | { kind: "connecting" }
   | { kind: "running" }
   | { kind: "exited"; code: number | null }
+  | { kind: "disconnected" }
   | { kind: "failed"; message: string };
 
 interface Props {
-  shellId: string;
+  target: SessionTarget;
   windowsBuild: number | null;
   /** The focused pane of the visible tab. */
   active: boolean;
@@ -50,7 +54,7 @@ function binaryToBytes(data: string): Uint8Array {
 }
 
 export function TerminalView({
-  shellId,
+  target,
   windowsBuild,
   active,
   visible,
@@ -68,15 +72,23 @@ export function TerminalView({
   const searchRef = useRef<SearchAddon | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "connecting" });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [prompt, setPrompt] = useState<PromptRequest | null>(null);
+  // The target object only changes identity when the pane is recreated, but
+  // compare by value so an equal target never restarts the session.
+  const targetKey = JSON.stringify(target);
+  const targetRef = useRef(target);
   const [menu, setMenu] = useState<{ x: number; y: number; canCopy: boolean } | null>(null);
   const [generation, setGeneration] = useState(0);
   // Latest settings for a new terminal, without restarting the shell on change.
   const settingsSnapshot = useRef(settings);
   // Latest callbacks, so the terminal effect does not re-run when they change.
   const callbacks = useRef({ onFocus, onRunningChange, onCommand });
+  // Answers the question on screen (`null` cancels it); set by the session effect.
+  const answerRef = useRef<((accept: boolean | null, values: string[]) => void) | null>(null);
   useEffect(() => {
     settingsSnapshot.current = settings;
     callbacks.current = { onFocus, onRunningChange, onCommand };
+    targetRef.current = target;
   });
 
   const copySelection = useCallback(async () => {
@@ -177,22 +189,42 @@ export function TerminalView({
       sessionId = null;
       callbacks.current.onRunningChange(false);
       if (ev.type === "exited") setStatus({ kind: "exited", code: ev.code });
+      else if (ev.type === "disconnected") setStatus({ kind: "disconnected" });
       else setStatus({ kind: "failed", message: ev.detail });
     };
+    const onData = (bytes: Uint8Array) => {
+      if (disposed) return;
+      term.write(bytes, () => ack.add(bytes.length));
+    };
+    // A question the SSH connection is waiting on; cancelled if the pane goes away.
+    let pendingPrompt: number | null = null;
+    const onPrompt = (request: PromptRequest) => {
+      if (disposed) {
+        void sshApi.cancel(request.id).catch(() => {});
+        return;
+      }
+      pendingPrompt = request.id;
+      setPrompt(request);
+    };
+    answerRef.current = (accept, values) => {
+      const id = pendingPrompt;
+      if (id === null) return;
+      pendingPrompt = null;
+      setPrompt(null);
+      const sent = accept === null ? sshApi.cancel(id) : sshApi.answer(id, accept, values);
+      void sent.catch(() => {});
+      term.focus();
+    };
 
+    const target = targetRef.current;
     setStatus({ kind: "connecting" });
+    setPrompt(null);
     callbacks.current.onRunningChange(true);
-    terminalApi
-      .open(
-        shellId,
-        term.cols,
-        term.rows,
-        (bytes) => {
-          if (disposed) return;
-          term.write(bytes, () => ack.add(bytes.length));
-        },
-        onEvent,
-      )
+    const opened =
+      target.kind === "local"
+        ? terminalApi.open(target.shellId, term.cols, term.rows, onData, onEvent)
+        : sshApi.open(target, term.cols, term.rows, onData, onEvent, onPrompt);
+    opened
       .then((id) => {
         if (disposed) {
           void terminalApi.close(id).catch(() => {});
@@ -202,6 +234,8 @@ export function TerminalView({
       })
       .catch((e: unknown) => {
         if (disposed) return;
+        pendingPrompt = null;
+        setPrompt(null);
         callbacks.current.onRunningChange(false);
         setStatus({ kind: "failed", message: describeError(t, e) });
       });
@@ -218,6 +252,8 @@ export function TerminalView({
 
     return () => {
       disposed = true;
+      if (pendingPrompt !== null) void sshApi.cancel(pendingPrompt).catch(() => {});
+      answerRef.current = null;
       observer.disconnect();
       cancelAnimationFrame(frame);
       subs.forEach((s) => s.dispose());
@@ -232,7 +268,7 @@ export function TerminalView({
     };
     // `t` only formats an error message; a language change must not restart the shell.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shellId, windowsBuild, generation, copySelection, pasteClipboard]);
+  }, [targetKey, windowsBuild, generation, copySelection, pasteClipboard]);
 
   // Take keyboard focus when this pane becomes the active one.
   useEffect(() => {
@@ -249,12 +285,15 @@ export function TerminalView({
     fitRef.current?.fit();
   }, [settings]);
 
+  const isSsh = target.kind === "ssh";
   const overlay =
     status.kind === "exited"
       ? t("terminal.exited", { code: status.code ?? "?" })
-      : status.kind === "failed"
-        ? t("terminal.failed", { message: status.message })
-        : null;
+      : status.kind === "disconnected"
+        ? t("terminal.disconnected")
+        : status.kind === "failed"
+          ? t("terminal.failed", { message: status.message })
+          : null;
 
   return (
     <div
@@ -282,9 +321,22 @@ export function TerminalView({
         <div className="terminal-overlay" role="status">
           <p>{overlay}</p>
           <button type="button" onClick={() => setGeneration((g) => g + 1)}>
-            {t("terminal.restart")}
+            {isSsh ? t("terminal.reconnect") : t("terminal.restart")}
           </button>
         </div>
+      )}
+      {isSsh && status.kind === "connecting" && !prompt && (
+        <div className="terminal-overlay" role="status">
+          <p>{t("ssh.connecting", { target: targetLabel(target) })}</p>
+        </div>
+      )}
+      {prompt && (
+        <SshPromptView
+          key={prompt.id}
+          prompt={prompt.prompt}
+          onAnswer={(accept, values) => answerRef.current?.(accept, values)}
+          onCancel={() => answerRef.current?.(null, [])}
+        />
       )}
       {menu && (
         <ContextMenu

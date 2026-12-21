@@ -4,31 +4,34 @@ import {
   activeTabOf,
   emptyWorkspace,
   workspaceReducer as reduce,
+  type SessionTarget,
   type WorkspaceAction,
   type WorkspaceState,
 } from "./model";
+
+const local = (shellId: string): SessionTarget => ({ kind: "local", shellId });
 
 const run = (actions: WorkspaceAction[], state: WorkspaceState = emptyWorkspace) =>
   actions.reduce(reduce, state);
 
 const twoTabs = () =>
   run([
-    { type: "newTab", tabId: "t1", paneId: "p1", shellId: "powershell" },
-    { type: "newTab", tabId: "t2", paneId: "p2", shellId: "cmd" },
+    { type: "newTab", tabId: "t1", paneId: "p1", target: local("powershell") },
+    { type: "newTab", tabId: "t2", paneId: "p2", target: local("cmd") },
   ]);
 
 describe("tabs", () => {
   it("opens new tabs after the active one and selects them", () => {
     let s = twoTabs();
     s = reduce(s, { type: "selectTab", tabId: "t1" });
-    s = reduce(s, { type: "newTab", tabId: "t3", paneId: "p3", shellId: "cmd" });
+    s = reduce(s, { type: "newTab", tabId: "t3", paneId: "p3", target: local("cmd") });
     expect(s.tabs.map((t) => t.id)).toEqual(["t1", "t3", "t2"]);
     expect(s.activeTab).toBe("t3");
-    expect(s.panes.p3).toEqual({ shellId: "cmd" });
+    expect(s.panes.p3).toEqual({ target: local("cmd") });
   });
 
   it("closing the active tab selects its right neighbour, else the left", () => {
-    let s = run([{ type: "newTab", tabId: "t3", paneId: "p3", shellId: "cmd" }], twoTabs());
+    let s = run([{ type: "newTab", tabId: "t3", paneId: "p3", target: local("cmd") }], twoTabs());
     s = reduce(s, { type: "selectTab", tabId: "t2" });
     s = reduce(s, { type: "closeTab", tabId: "t2" });
     expect(s.activeTab).toBe("t3");
@@ -56,7 +59,7 @@ describe("tabs", () => {
     s = reduce(s, { type: "duplicateTab", tabId: "t3", paneId: "p3" });
     expect(s.tabs.map((t) => t.id)).toEqual(["t2", "t3", "t1"]);
     expect(activeTabOf(s)!.title).toBe("서버 로그");
-    expect(s.panes.p3).toEqual({ shellId: "cmd" });
+    expect(s.panes.p3).toEqual({ target: local("cmd") });
 
     s = reduce(s, { type: "renameTab", tabId: "t2", title: "   " });
     expect(s.tabs[0]!.title).toBeNull();
@@ -66,7 +69,7 @@ describe("tabs", () => {
 describe("panes", () => {
   const split = () =>
     run([
-      { type: "newTab", tabId: "t1", paneId: "p1", shellId: "powershell" },
+      { type: "newTab", tabId: "t1", paneId: "p1", target: local("powershell") },
       { type: "split", direction: "row", paneId: "p2", splitId: "s1" },
       { type: "split", direction: "column", paneId: "p3", splitId: "s2" },
     ]);
@@ -76,7 +79,7 @@ describe("panes", () => {
     const tab = activeTabOf(s)!;
     expect(paneIds(tab.root)).toEqual(["p1", "p2", "p3"]);
     expect(tab.activePane).toBe("p3");
-    expect(s.panes.p3).toEqual({ shellId: "powershell" });
+    expect(s.panes.p3).toEqual({ target: local("powershell") });
   });
 
   it("moves focus between panes", () => {
@@ -111,7 +114,7 @@ describe("panes", () => {
   });
 
   it("focusing a pane in another tab selects that tab", () => {
-    let s = run([{ type: "newTab", tabId: "t2", paneId: "q1", shellId: "cmd" }], split());
+    let s = run([{ type: "newTab", tabId: "t2", paneId: "q1", target: local("cmd") }], split());
     s = reduce(s, { type: "focusPane", paneId: "p1" });
     expect(s.activeTab).toBe("t1");
     expect(activeTabOf(s)!.activePane).toBe("p1");

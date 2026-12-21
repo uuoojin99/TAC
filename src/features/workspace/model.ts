@@ -15,9 +15,13 @@ import {
   type PaneId,
   type SplitDirection,
 } from "./layout";
+import type { SshTarget } from "../ssh/api";
+
+/** What a pane connects to. Secrets are never part of it. */
+export type SessionTarget = { kind: "local"; shellId: string } | ({ kind: "ssh" } & SshTarget);
 
 export interface PaneInfo {
-  shellId: string;
+  target: SessionTarget;
 }
 
 export interface Tab {
@@ -37,7 +41,7 @@ export interface WorkspaceState {
 export const emptyWorkspace: WorkspaceState = { tabs: [], activeTab: null, panes: {} };
 
 export type WorkspaceAction =
-  | { type: "newTab"; tabId: string; paneId: PaneId; shellId: string }
+  | { type: "newTab"; tabId: string; paneId: PaneId; target: SessionTarget }
   | { type: "duplicateTab"; tabId: string; paneId: PaneId }
   | { type: "closeTab"; tabId: string }
   | { type: "closePane"; paneId: PaneId }
@@ -120,7 +124,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       return {
         tabs,
         activeTab: tab.id,
-        panes: { ...state.panes, [action.paneId]: { shellId: action.shellId } },
+        panes: { ...state.panes, [action.paneId]: { target: action.target } },
       };
     }
 
@@ -132,7 +136,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         type: "newTab",
         tabId: action.tabId,
         paneId: action.paneId,
-        shellId: info.shellId,
+        target: info.target,
       });
       return tab.title === null
         ? next
@@ -198,7 +202,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         root: splitPane(t.root, t.activePane, action.direction, action.paneId, action.splitId),
         activePane: action.paneId,
       }));
-      return { ...next, panes: { ...next.panes, [action.paneId]: { shellId: info.shellId } } };
+      return { ...next, panes: { ...next.panes, [action.paneId]: { target: info.target } } };
     }
 
     case "focusPane": {

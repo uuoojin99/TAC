@@ -21,6 +21,7 @@ interface Props {
   onDuplicate: (tabId: string) => void;
   onMove: (tabId: string, toIndex: number) => void;
   onNewTab: (shellId?: string) => void;
+  onSshConnect: () => void;
 }
 
 type Menu =
@@ -117,16 +118,22 @@ export function TabBar(props: Props) {
       {menu && (
         <PopupMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           {menu.kind === "shells"
-            ? props.shells.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => props.onNewTab(s.id)}
-                >
-                  {props.shellLabel(s)}
-                </button>
-              ))
+            ? [
+                ...props.shells.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => props.onNewTab(s.id)}
+                  >
+                    {props.shellLabel(s)}
+                  </button>
+                )),
+                <hr key="sep" className="menu-separator" />,
+                <button key="ssh" type="button" role="menuitem" onClick={props.onSshConnect}>
+                  {t("ssh.newConnection")}
+                </button>,
+              ]
             : [
                 <button
                   key="rename"

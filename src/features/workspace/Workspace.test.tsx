@@ -5,13 +5,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { changeLanguage } from "../../i18n";
 import { reloadBindings } from "../keybindings/keybindings";
 import type { ShellInfo } from "../terminal/api";
+import type { SessionTarget } from "./model";
 import { Workspace } from "./Workspace";
 
 // A stand-in terminal: reports a running shell and shows its shell id.
 vi.mock("../terminal/TerminalView", () => ({
-  TerminalView: (p: { shellId: string; onRunningChange: (r: boolean) => void }) => {
+  TerminalView: (p: { target: SessionTarget; onRunningChange: (r: boolean) => void }) => {
     useEffect(() => p.onRunningChange(true), []); // eslint-disable-line react-hooks/exhaustive-deps
-    return <div data-testid="terminal">{p.shellId}</div>;
+    const t = p.target;
+    return <div data-testid="terminal">{t.kind === "local" ? t.shellId : `ssh:${t.host}`}</div>;
   },
 }));
 vi.mock("./useCloseGuard", () => ({ useCloseGuard: () => {} }));
@@ -108,5 +110,26 @@ describe("Workspace", () => {
     );
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
     expect(screen.getByText("열린 탭이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("opens an SSH tab from the connect dialog", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "셸을 골라 새 탭 열기" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "SSH 연결…" }));
+    const dialog = screen.getByRole("dialog", { name: "SSH 연결" });
+    await userEvent.type(within(dialog).getByLabelText("호스트"), "server.test");
+    await userEvent.click(within(dialog).getByRole("button", { name: "연결" }));
+    expect(
+      screen.getByText("사용자 이름을 입력해 주세요. 공백은 쓸 수 없습니다."),
+    ).toBeInTheDocument();
+
+    await userEvent.type(within(dialog).getByLabelText("사용자 이름"), "admin");
+    await userEvent.click(within(dialog).getByRole("button", { name: "연결" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs[1]).toHaveTextContent("admin@server.test");
+    expect(screen.getAllByTestId("terminal").map((e) => e.textContent)).toContain(
+      "ssh:server.test",
+    );
   });
 });
