@@ -2,7 +2,39 @@
   "app": {
     "title": "TAC",
     "welcome": "Integrated remote terminal",
-    "placeholder": "No sessions open yet."
+    "placeholder": "No sessions open yet.",
+    "noShells": "No usable shell was found.",
+    "loading": "Loading…"
+  },
+  "toolbar": {
+    "shell": "Shell",
+    "settings": "Settings",
+    "closeSettings": "Close settings"
+  },
+  "shells": {
+    "pwsh": "PowerShell 7",
+    "windows-powershell": "Windows PowerShell",
+    "cmd": "Command Prompt",
+    "wsl": "WSL: {{distro}}"
+  },
+  "terminal": {
+    "exited": "The process has exited. (exit code {{code}})",
+    "failed": "Could not open the terminal: {{message}}",
+    "restart": "Restart",
+    "menu": {
+      "copy": "Copy",
+      "paste": "Paste",
+      "search": "Find"
+    },
+    "search": {
+      "label": "Find in terminal",
+      "placeholder": "Find",
+      "previous": "Previous match",
+      "next": "Next match",
+      "close": "Close find",
+      "count": "{{current}}/{{total}}",
+      "noResults": "No results"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -10,6 +42,27 @@
     "languages": {
       "ko": "한국어",
       "en": "English"
+    },
+    "terminal": {
+      "title": "Terminal",
+      "fontFamily": "Font",
+      "fontSize": "Font size",
+      "theme": "Theme",
+      "themes": {
+        "dark": "Dark",
+        "light": "Light"
+      },
+      "reset": "Reset to defaults"
     }
+  },
+  "errors": {
+    "invalid_input": "The request was not valid.",
+    "shell_not_found": "The selected shell could not be found. Try refreshing the list.",
+    "session_not_found": "The session is already closed.",
+    "too_many_sessions": "Too many sessions are open. Close the ones you are not using.",
+    "spawn_failed": "The shell could not be started.",
+    "closed": "The session is closed.",
+    "io": "An input/output error occurred.",
+    "unknown": "An unknown error occurred."
   }
 }

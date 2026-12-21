@@ -24,44 +24,75 @@
   box-sizing: border-box;
 }
 
+html,
+body,
+#root {
+  height: 100%;
+}
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
+  overflow: hidden;
 }
 
 .app {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100%;
 }
 
 .app-header {
-  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--border);
 }
 
 .app-header h1 {
-  margin: 0;
-  font-size: 16px;
+  margin: 0 auto 0 0;
+  font-size: 14px;
   font-weight: 600;
 }
 
-.app-main {
+.toolbar-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar-field select,
+.toolbar-button {
+  padding: 3px 8px;
+  font: inherit;
+}
+
+.app-body {
+  display: flex;
   flex: 1;
-  padding: 20px;
+  min-height: 0;
+}
+
+.app-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .placeholder {
+  padding: 20px;
   color: var(--muted);
 }
 
 .settings {
-  max-width: 360px;
+  width: 320px;
   padding: 16px;
+  overflow-y: auto;
   background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border-left: 1px solid var(--border);
 }
 
 .settings h2 {
@@ -69,15 +100,32 @@ body {
   font-size: 14px;
 }
 
+.settings h3 {
+  margin: 20px 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .field {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin-bottom: 8px;
 }
 
-.field select {
-  min-width: 140px;
+.field-end {
+  justify-content: flex-end;
+}
+
+.field select,
+.field input {
+  width: 160px;
   padding: 4px 8px;
+  font: inherit;
+}
+
+.field button {
+  padding: 4px 10px;
   font: inherit;
 }
