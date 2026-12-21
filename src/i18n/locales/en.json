@@ -7,7 +7,6 @@
     "loading": "Loading…"
   },
   "toolbar": {
-    "shell": "Shell",
     "settings": "Settings",
     "closeSettings": "Close settings"
   },
@@ -52,7 +51,8 @@
         "dark": "Dark",
         "light": "Light"
       },
-      "reset": "Reset to defaults"
+      "reset": "Reset to defaults",
+      "defaultShell": "Default shell"
     }
   },
   "errors": {
@@ -64,5 +64,55 @@
     "closed": "The session is closed.",
     "io": "An input/output error occurred.",
     "unknown": "An unknown error occurred."
+  },
+  "tabs": {
+    "label": "Tabs",
+    "new": "New tab",
+    "newWithShell": "New tab with shell…",
+    "close": "Close tab",
+    "rename": "Rename",
+    "renameLabel": "Tab name",
+    "duplicate": "Duplicate tab",
+    "untitled": "Terminal",
+    "none": "No tabs are open."
+  },
+  "confirm": {
+    "title": "Close?",
+    "closePane": "The shell in this pane is still running. Closing it ends whatever is running.",
+    "closeTab": "A shell in this tab is still running. Closing the tab ends whatever is running.",
+    "closeWindow": "Shells are still running. Closing the window ends every session.",
+    "close": "Close",
+    "cancel": "Cancel"
+  },
+  "keybindings": {
+    "title": "Keyboard shortcuts",
+    "commands": {
+      "newTab": "New tab",
+      "closePane": "Close pane or tab",
+      "duplicateTab": "Duplicate tab",
+      "renameTab": "Rename tab",
+      "nextTab": "Next tab",
+      "prevTab": "Previous tab",
+      "splitRight": "Split right",
+      "splitDown": "Split down",
+      "focusLeft": "Focus pane left",
+      "focusRight": "Focus pane right",
+      "focusUp": "Focus pane above",
+      "focusDown": "Focus pane below",
+      "resizeLeft": "Move divider left",
+      "resizeRight": "Move divider right",
+      "resizeUp": "Move divider up",
+      "resizeDown": "Move divider down",
+      "copy": "Copy",
+      "paste": "Paste",
+      "search": "Find"
+    },
+    "change": "Change shortcut for {{command}}",
+    "clear": "Remove shortcut for {{command}}",
+    "pressKeys": "Press keys… (Esc to cancel)",
+    "none": "None",
+    "needsModifier": "Include Ctrl or Alt. Function keys (F1–F24) can be used alone.",
+    "conflict": "Also used by {{commands}}",
+    "reset": "Reset all to defaults"
   }
 }

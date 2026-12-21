@@ -7,7 +7,6 @@
     "loading": "불러오는 중…"
   },
   "toolbar": {
-    "shell": "셸",
     "settings": "설정",
     "closeSettings": "설정 닫기"
   },
@@ -52,7 +51,8 @@
         "dark": "어둡게",
         "light": "밝게"
       },
-      "reset": "기본값으로"
+      "reset": "기본값으로",
+      "defaultShell": "기본 셸"
     }
   },
   "errors": {
@@ -64,5 +64,55 @@
     "closed": "세션이 닫혔습니다.",
     "io": "입출력 오류가 발생했습니다.",
     "unknown": "알 수 없는 오류가 발생했습니다."
+  },
+  "tabs": {
+    "label": "탭",
+    "new": "새 탭",
+    "newWithShell": "셸을 골라 새 탭 열기",
+    "close": "탭 닫기",
+    "rename": "이름 바꾸기",
+    "renameLabel": "탭 이름",
+    "duplicate": "탭 복제",
+    "untitled": "터미널",
+    "none": "열린 탭이 없습니다."
+  },
+  "confirm": {
+    "title": "닫을까요?",
+    "closePane": "이 칸의 셸이 아직 실행 중입니다. 닫으면 실행 중인 작업이 끝납니다.",
+    "closeTab": "이 탭에 실행 중인 셸이 있습니다. 닫으면 실행 중인 작업이 끝납니다.",
+    "closeWindow": "실행 중인 셸이 있습니다. 창을 닫으면 모든 세션이 끝납니다.",
+    "close": "닫기",
+    "cancel": "취소"
+  },
+  "keybindings": {
+    "title": "단축키",
+    "commands": {
+      "newTab": "새 탭",
+      "closePane": "칸·탭 닫기",
+      "duplicateTab": "탭 복제",
+      "renameTab": "탭 이름 바꾸기",
+      "nextTab": "다음 탭",
+      "prevTab": "이전 탭",
+      "splitRight": "오른쪽으로 나누기",
+      "splitDown": "아래로 나누기",
+      "focusLeft": "왼쪽 칸으로 이동",
+      "focusRight": "오른쪽 칸으로 이동",
+      "focusUp": "위 칸으로 이동",
+      "focusDown": "아래 칸으로 이동",
+      "resizeLeft": "경계선 왼쪽으로",
+      "resizeRight": "경계선 오른쪽으로",
+      "resizeUp": "경계선 위로",
+      "resizeDown": "경계선 아래로",
+      "copy": "복사",
+      "paste": "붙여넣기",
+      "search": "검색"
+    },
+    "change": "{{command}} 단축키 바꾸기",
+    "clear": "{{command}} 단축키 지우기",
+    "pressKeys": "키를 누르세요… (Esc 취소)",
+    "none": "없음",
+    "needsModifier": "Ctrl이나 Alt를 함께 누르세요. 기능 키(F1~F24)는 단독으로 쓸 수 있습니다.",
+    "conflict": "{{commands}}와(과) 겹칩니다",
+    "reset": "모두 기본값으로"
   }
 }

@@ -5,13 +5,15 @@ interface Props {
   x: number;
   y: number;
   canCopy: boolean;
+  /** Current shortcut for each item, shown next to it. */
+  chords: { copy: string | null; paste: string | null; search: string | null };
   onCopy: () => void;
   onPaste: () => void;
   onSearch: () => void;
   onClose: () => void;
 }
 
-export function ContextMenu({ x, y, canCopy, onCopy, onPaste, onSearch, onClose }: Props) {
+export function ContextMenu({ x, y, canCopy, chords, onCopy, onPaste, onSearch, onClose }: Props) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
 
@@ -46,15 +48,15 @@ export function ContextMenu({ x, y, canCopy, onCopy, onPaste, onSearch, onClose 
     <div ref={ref} className="context-menu" role="menu" style={{ left, top }}>
       <button type="button" role="menuitem" disabled={!canCopy} onClick={run(onCopy)}>
         <span>{t("terminal.menu.copy")}</span>
-        <kbd>Ctrl+Shift+C</kbd>
+        {chords.copy && <kbd>{chords.copy}</kbd>}
       </button>
       <button type="button" role="menuitem" onClick={run(onPaste)}>
         <span>{t("terminal.menu.paste")}</span>
-        <kbd>Ctrl+Shift+V</kbd>
+        {chords.paste && <kbd>{chords.paste}</kbd>}
       </button>
       <button type="button" role="menuitem" onClick={run(onSearch)}>
         <span>{t("terminal.menu.search")}</span>
-        <kbd>Ctrl+Shift+F</kbd>
+        {chords.search && <kbd>{chords.search}</kbd>}
       </button>
     </div>
   );

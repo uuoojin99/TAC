@@ -7,11 +7,12 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
+import { commandFor, getBindings, useBindings, type Command } from "../keybindings/keybindings";
 import { terminalApi, type SessionEvent } from "./api";
 import { ContextMenu } from "./ContextMenu";
 import { describeError } from "./errors";
 import { AckBatcher, InputQueue } from "./flow";
-import { CTRL_V, keyAction } from "./keys";
+import { CTRL_V, isLiteralCtrlV } from "./keys";
 import { SearchBar } from "./SearchBar";
 import { useTerminalSettings } from "./settings";
 import { THEMES } from "./themes";
@@ -26,6 +27,17 @@ type Status =
 interface Props {
   shellId: string;
   windowsBuild: number | null;
+  /** The focused pane of the visible tab. */
+  active: boolean;
+  /** Whether the pane's tab is shown. Hidden panes keep running. */
+  visible: boolean;
+  onFocus: () => void;
+  /** `true` while a shell process is starting or running. */
+  onRunningChange: (running: boolean) => void;
+  /** A shortcut for the workspace (tabs, splits) was pressed in this terminal. */
+  onCommand: (command: Command) => void;
+  /** Changes when the active terminal should take keyboard focus again. */
+  focusRequest: number;
 }
 
 const encoder = new TextEncoder();
@@ -37,9 +49,19 @@ function binaryToBytes(data: string): Uint8Array {
   return out;
 }
 
-export function TerminalView({ shellId, windowsBuild }: Props) {
+export function TerminalView({
+  shellId,
+  windowsBuild,
+  active,
+  visible,
+  onFocus,
+  onRunningChange,
+  onCommand,
+  focusRequest,
+}: Props) {
   const { t } = useTranslation();
   const settings = useTerminalSettings();
+  const bindings = useBindings();
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -50,9 +72,12 @@ export function TerminalView({ shellId, windowsBuild }: Props) {
   const [generation, setGeneration] = useState(0);
   // Latest settings for a new terminal, without restarting the shell on change.
   const settingsSnapshot = useRef(settings);
+  // Latest callbacks, so the terminal effect does not re-run when they change.
+  const callbacks = useRef({ onFocus, onRunningChange, onCommand });
   useEffect(() => {
     settingsSnapshot.current = settings;
-  }, [settings]);
+    callbacks.current = { onFocus, onRunningChange, onCommand };
+  });
 
   const copySelection = useCallback(async () => {
     const term = termRef.current;
@@ -112,26 +137,28 @@ export function TerminalView({ shellId, windowsBuild }: Props) {
     );
 
     term.attachCustomKeyEventHandler((e) => {
-      const action = keyAction(e);
-      if (action === null) return true;
-      e.preventDefault();
-      if (e.type !== "keydown") return false;
-      switch (action) {
-        case "copy":
-          void copySelection();
-          break;
-        case "paste":
-          void pasteClipboard();
-          break;
-        case "search":
-          setSearchOpen(true);
-          break;
-        case "literal-ctrl-v":
-          input.push(encoder.encode(CTRL_V));
-          break;
+      const command = commandFor(getBindings(), e);
+      if (command) {
+        // preventDefault also tells the window-level shortcut handler that
+        // this key was already handled.
+        e.preventDefault();
+        if (e.type !== "keydown") return false;
+        if (command === "copy") void copySelection();
+        else if (command === "paste") void pasteClipboard();
+        else if (command === "search") setSearchOpen(true);
+        else callbacks.current.onCommand(command);
+        return false;
       }
-      return false;
+      if (isLiteralCtrlV(e)) {
+        e.preventDefault();
+        if (e.type === "keydown") input.push(encoder.encode(CTRL_V));
+        return false;
+      }
+      return true;
     });
+
+    const onTextareaFocus = () => callbacks.current.onFocus();
+    term.textarea?.addEventListener("focus", onTextareaFocus);
 
     const subs = [
       term.onData((d) => input.push(encoder.encode(d))),
@@ -143,17 +170,18 @@ export function TerminalView({ shellId, windowsBuild }: Props) {
 
     const onEvent = (ev: SessionEvent) => {
       if (disposed) return;
-      if (ev.type === "connected") setStatus({ kind: "running" });
-      else if (ev.type === "exited") {
-        sessionId = null;
-        setStatus({ kind: "exited", code: ev.code });
-      } else {
-        sessionId = null;
-        setStatus({ kind: "failed", message: ev.detail });
+      if (ev.type === "connected") {
+        setStatus({ kind: "running" });
+        return;
       }
+      sessionId = null;
+      callbacks.current.onRunningChange(false);
+      if (ev.type === "exited") setStatus({ kind: "exited", code: ev.code });
+      else setStatus({ kind: "failed", message: ev.detail });
     };
 
     setStatus({ kind: "connecting" });
+    callbacks.current.onRunningChange(true);
     terminalApi
       .open(
         shellId,
@@ -171,16 +199,20 @@ export function TerminalView({ shellId, windowsBuild }: Props) {
           return;
         }
         sessionId = id;
-        term.focus();
       })
       .catch((e: unknown) => {
-        if (!disposed) setStatus({ kind: "failed", message: describeError(t, e) });
+        if (disposed) return;
+        callbacks.current.onRunningChange(false);
+        setStatus({ kind: "failed", message: describeError(t, e) });
       });
 
     let frame = 0;
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => fit.fit());
+      frame = requestAnimationFrame(() => {
+        // A hidden pane has no size; fitting it would shrink the shell.
+        if (host.clientWidth > 0 && host.clientHeight > 0) fit.fit();
+      });
     });
     observer.observe(host);
 
@@ -189,6 +221,7 @@ export function TerminalView({ shellId, windowsBuild }: Props) {
       observer.disconnect();
       cancelAnimationFrame(frame);
       subs.forEach((s) => s.dispose());
+      term.textarea?.removeEventListener("focus", onTextareaFocus);
       ack.dispose();
       input.dispose();
       if (sessionId !== null) void terminalApi.close(sessionId).catch(() => {});
@@ -200,6 +233,11 @@ export function TerminalView({ shellId, windowsBuild }: Props) {
     // `t` only formats an error message; a language change must not restart the shell.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shellId, windowsBuild, generation, copySelection, pasteClipboard]);
+
+  // Take keyboard focus when this pane becomes the active one.
+  useEffect(() => {
+    if (active && visible) termRef.current?.focus();
+  }, [active, visible, generation, focusRequest]);
 
   // Apply font and theme changes to the running terminal.
   useEffect(() => {
@@ -253,6 +291,7 @@ export function TerminalView({ shellId, windowsBuild }: Props) {
           x={menu.x}
           y={menu.y}
           canCopy={menu.canCopy}
+          chords={{ copy: bindings.copy, paste: bindings.paste, search: bindings.search }}
           onCopy={() => void copySelection()}
           onPaste={() => void pasteClipboard()}
           onSearch={() => setSearchOpen(true)}
