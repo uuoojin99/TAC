@@ -3,5 +3,14 @@
   "identifier": "default",
   "description": "Minimal permissions for the main window. Widen only when a feature needs it.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "allow-platform-info",
+    "allow-list-shells",
+    "allow-terminal-open",
+    "allow-terminal-write",
+    "allow-terminal-resize",
+    "allow-terminal-ack",
+    "allow-terminal-close"
+  ]
 }
