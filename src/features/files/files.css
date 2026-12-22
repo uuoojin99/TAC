@@ -1,0 +1,229 @@
+.file-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 360px;
+  min-width: 260px;
+  padding-top: 8px;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.file-panel.dropping {
+  outline: 3px dashed #0284c7;
+  outline-offset: -3px;
+}
+
+.file-path,
+.file-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 0 8px;
+}
+
+.file-path input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  font: inherit;
+}
+
+.file-path button,
+.file-tools > button:not(.link-button) {
+  padding: 3px 8px;
+  font: inherit;
+}
+
+.file-hint,
+.file-error,
+.file-empty {
+  margin: 0;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.file-hint,
+.file-empty {
+  color: var(--muted);
+}
+
+.file-empty {
+  padding: 12px 8px;
+}
+
+.file-error {
+  color: #dc2626;
+}
+
+.file-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.file-list table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.file-list th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  text-align: left;
+}
+
+.file-list th button {
+  width: 100%;
+  padding: 4px 6px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+}
+
+.file-list th:nth-child(1) {
+  width: 46%;
+}
+
+.file-list th:nth-child(2) {
+  width: 16%;
+}
+
+.file-list td {
+  padding: 3px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-list tr {
+  cursor: default;
+  user-select: none;
+}
+
+.file-list tbody tr:hover {
+  background: var(--border);
+}
+
+.file-list tr.selected {
+  background: color-mix(in srgb, #0284c7 22%, transparent);
+}
+
+.file-list tr:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: -2px;
+}
+
+.file-size,
+.file-date,
+.file-mode {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.file-mode {
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.file-icon {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: #94a3b8;
+}
+
+.file-icon.dir {
+  background: #eab308;
+}
+
+.file-link {
+  margin-left: 4px;
+  color: var(--muted);
+}
+
+.file-transfers {
+  max-height: 30%;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border-top: 1px solid var(--border);
+}
+
+.file-transfers-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.file-transfer {
+  display: grid;
+  grid-template-columns: 1fr 70px auto auto;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.file-transfer-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-transfer.failed .file-transfer-state {
+  color: #dc2626;
+}
+
+.file-transfer progress {
+  width: 70px;
+}
+
+.file-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(420px, 92vw);
+  text-align: left;
+}
+
+.file-dialog input:not([type="checkbox"]) {
+  padding: 5px 8px;
+  font: inherit;
+}
+
+.chmod-grid {
+  border-collapse: collapse;
+}
+
+.chmod-grid th,
+.chmod-grid td {
+  padding: 2px 10px;
+  text-align: center;
+}
+
+.chmod-grid th[scope="row"] {
+  text-align: left;
+}
+
+.follow-code {
+  display: block;
+  padding: 6px;
+  overflow-x: auto;
+  white-space: pre;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.context-menu .danger {
+  color: #dc2626;
+}

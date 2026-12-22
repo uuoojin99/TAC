@@ -1,0 +1,72 @@
+import { useSyncExternalStore } from "react";
+import type { SessionTarget } from "../workspace/model";
+
+/**
+ * What the file panel needs to know about a terminal pane: its backend
+ * session id (to open SFTP on the same SSH connection), the folder the shell
+ * reported with OSC 7, and a way to type into it.
+ */
+export interface PaneLink {
+  kind: SessionTarget["kind"];
+  sessionId: number | null;
+  cwd: string | null;
+  send: ((text: string) => void) | null;
+}
+
+const panes = new Map<string, PaneLink>();
+const listeners = new Set<() => void>();
+const EMPTY: PaneLink = { kind: "local", sessionId: null, cwd: null, send: null };
+
+export function updatePane(paneId: string, patch: Partial<PaneLink>) {
+  panes.set(paneId, { ...(panes.get(paneId) ?? EMPTY), ...patch });
+  listeners.forEach((l) => l());
+}
+
+export function removePane(paneId: string) {
+  if (panes.delete(paneId)) listeners.forEach((l) => l());
+}
+
+export function usePane(paneId: string | null): PaneLink | null {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => (paneId ? (panes.get(paneId) ?? null) : null),
+  );
+}
+
+/** The path in an OSC 7 report (`file://host/path`), or `null`. */
+export function parseOsc7(data: string): string | null {
+  const m = /^file:\/\/[^/]*(\/.*)$/.exec(data.trim());
+  if (!m) return null;
+  try {
+    const path = decodeURIComponent(m[1]!);
+    return path.includes("\0") ? null : path;
+  } catch {
+    return null;
+  }
+}
+
+/** Quotes a path for a POSIX shell. */
+export function shellQuote(path: string): string {
+  return `'${path.replace(/'/g, `'\\''`)}'`;
+}
+
+/** Reports the shell's folder once. The leading space keeps it out of most histories. */
+export const REPORT_CWD = ` printf '\\033]7;file://%s%s\\033\\\\' "$HOSTNAME" "$PWD"\r`;
+
+const PROMPT_LINE = `export PROMPT_COMMAND='printf "\\033]7;file://%s%s\\033\\\\" "$HOSTNAME" "$PWD"'\${PROMPT_COMMAND:+";$PROMPT_COMMAND"}`;
+
+/** Turns on folder reporting for this bash session. */
+export const OSC7_SESSION = ` ${PROMPT_LINE}\r`;
+
+/** Adds folder reporting to ~/.bashrc once (marked so it is not added twice), and turns it on now. */
+export const OSC7_BASHRC =
+  ` grep -q tac-osc7 ~/.bashrc 2>/dev/null || cat >> ~/.bashrc <<'TAC_EOF'\r` +
+  `${PROMPT_LINE} # tac-osc7\r` +
+  `TAC_EOF\r` +
+  OSC7_SESSION;
+
+/** For zsh users, shown as text to copy. */
+export const OSC7_ZSH = `precmd() { printf '\\e]7;file://%s%s\\e\\\\' "$HOST" "$PWD" }`;

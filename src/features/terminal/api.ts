@@ -40,7 +40,12 @@ export type ErrorCode =
   | "vault_corrupt"
   | "store_failed"
   | "import_failed"
-  | "serial_failed";
+  | "serial_failed"
+  | "file_not_found"
+  | "file_permission"
+  | "file_exists"
+  | "file_unsupported"
+  | "file_failed";
 
 export interface AppError {
   code: ErrorCode;

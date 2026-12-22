@@ -18,6 +18,7 @@ import { targetLabel, type SshTarget } from "../ssh/api";
 import { SshConnectDialog } from "../ssh/SshConnectDialog";
 import { serialLabel, telnetLabel } from "../line/api";
 import { SessionSidebar } from "../sessions/SessionSidebar";
+import { FilePanel } from "../files/FilePanel";
 import { TabBar } from "./TabBar";
 import { useCloseGuard } from "./useCloseGuard";
 import {
@@ -32,6 +33,7 @@ import "./workspace.css";
 import "../sessions/sessions.css";
 
 const SIDEBAR_KEY = "tac.sessions.sidebar";
+const FILES_KEY = "tac.files.panel";
 
 function readSidebar(): boolean {
   try {
@@ -287,6 +289,22 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
     };
 
   const pct = (n: number) => `${n * 100}%`;
+  const [filePanel, setFilePanel] = useState(() => {
+    try {
+      return localStorage.getItem(FILES_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleFiles = () =>
+    setFilePanel((open) => {
+      try {
+        localStorage.setItem(FILES_KEY, open ? "0" : "1");
+      } catch {
+        // Not remembered this time.
+      }
+      return !open;
+    });
   const multiPane = activeTab ? paneIds(activeTab.root).length > 1 : false;
 
   return (
@@ -324,6 +342,15 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
             setSshDialog(true);
           }}
         />
+        <button
+          type="button"
+          className="toolbar-button"
+          aria-pressed={filePanel}
+          title={t("files.toggle")}
+          onClick={toggleFiles}
+        >
+          {t("files.title")}
+        </button>
         {toolbarEnd}
       </div>
       <div className="workspace-body">
@@ -366,6 +393,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
                 aria-hidden={!visible}
               >
                 <TerminalView
+                  paneId={paneId}
                   target={state.panes[paneId]!.target}
                   windowsBuild={windowsBuild}
                   active={active}
@@ -393,6 +421,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
             />
           ))}
         </div>
+        {filePanel && <FilePanel paneId={activeTab?.activePane ?? null} />}
       </div>
       {sshDialog && (
         <SshConnectDialog

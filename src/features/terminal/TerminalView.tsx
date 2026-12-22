@@ -8,6 +8,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
 import { commandFor, getBindings, useBindings, type Command } from "../keybindings/keybindings";
+import { parseOsc7, removePane, updatePane } from "../files/bridge";
 import { lineApi, serialLabel, telnetLabel } from "../line/api";
 import { sshApi, targetLabel, type PromptRequest } from "../ssh/api";
 import { SshPromptView } from "../ssh/SshPromptView";
@@ -32,6 +33,8 @@ type Status =
   | { kind: "plainWarning" };
 
 interface Props {
+  /** The pane this terminal fills; the file panel finds it by this id. */
+  paneId: string;
   target: SessionTarget;
   windowsBuild: number | null;
   /** The focused pane of the visible tab. */
@@ -57,6 +60,7 @@ function binaryToBytes(data: string): Uint8Array {
 }
 
 export function TerminalView({
+  paneId,
   target,
   windowsBuild,
   active,
@@ -152,6 +156,19 @@ export function TerminalView({
       },
       () => {},
     );
+    const kind = targetRef.current.kind;
+    updatePane(paneId, {
+      kind,
+      sessionId: null,
+      cwd: null,
+      send: (text) => input.push(encoder.encode(text)),
+    });
+    // OSC 7: the shell reports its folder (`file://host/path`).
+    const osc7 = term.parser.registerOscHandler(7, (data) => {
+      const cwd = parseOsc7(data);
+      if (cwd) updatePane(paneId, { cwd });
+      return true;
+    });
 
     term.attachCustomKeyEventHandler((e) => {
       const command = commandFor(getBindings(), e);
@@ -192,6 +209,7 @@ export function TerminalView({
         return;
       }
       sessionId = null;
+      updatePane(paneId, { sessionId: null });
       callbacks.current.onRunningChange(false);
       if (ev.type === "exited") setStatus({ kind: "exited", code: ev.code });
       else if (ev.type === "disconnected") setStatus({ kind: "disconnected" });
@@ -241,6 +259,7 @@ export function TerminalView({
             return;
           }
           sessionId = id;
+          updatePane(paneId, { sessionId: id });
         })
         .catch((e: unknown) => {
           if (disposed) return;
@@ -277,6 +296,8 @@ export function TerminalView({
       if (pendingPrompt !== null) void sshApi.cancel(pendingPrompt).catch(() => {});
       answerRef.current = null;
       startRef.current = null;
+      osc7.dispose();
+      removePane(paneId);
       observer.disconnect();
       cancelAnimationFrame(frame);
       subs.forEach((s) => s.dispose());
@@ -291,7 +312,7 @@ export function TerminalView({
     };
     // `t` only formats an error message; a language change must not restart the shell.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetKey, windowsBuild, generation, copySelection, pasteClipboard]);
+  }, [targetKey, windowsBuild, generation, copySelection, pasteClipboard, paneId]);
 
   // Take keyboard focus when this pane becomes the active one.
   useEffect(() => {

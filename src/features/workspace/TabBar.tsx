@@ -54,7 +54,9 @@ export function TabBar(props: Props) {
       drag.current = null;
       setDragging(null);
       if (!d?.moved) return;
-      const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-tab-index]");
+      const over = document
+        .elementFromPoint(ev.clientX, ev.clientY)
+        ?.closest<HTMLElement>("[data-tab-index]");
       const to = over ? Number(over.dataset.tabIndex) : NaN;
       if (Number.isInteger(to)) props.onMove(d.id, to);
     };
