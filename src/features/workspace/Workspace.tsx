@@ -28,6 +28,8 @@ import { snippetsFor, useSnippets, type Snippet } from "../snippets/api";
 import { MacroError, runSteps } from "../snippets/run";
 import { historyScope } from "../snippets/scope";
 import { BroadcastDialog } from "./BroadcastDialog";
+import { ForwardsDialog } from "../ssh/ForwardsDialog";
+import { KeyDialog } from "../ssh/KeyManager";
 import { pruneBroadcast, setBroadcast, useBroadcast } from "./broadcast";
 import "../snippets/snippets.css";
 import { TabBar } from "./TabBar";
@@ -121,7 +123,9 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
   // Bumped to give keyboard focus back to the active terminal (after a
   // rename or a dialog), since those take focus away from it.
   const [focusRequest, setFocusRequest] = useState(0);
-  const [palette, setPalette] = useState<"snippets" | "history" | "broadcast" | null>(null);
+  const [palette, setPalette] = useState<
+    "snippets" | "history" | "broadcast" | "forwards" | "sshKeys" | null
+  >(null);
   const [macro, setMacro] = useState<
     | { state: "running"; name: string; abort: AbortController }
     | {
@@ -212,9 +216,16 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
           return dispatch({ type: "cycleTab", offset: -1 });
         case "snippets":
         case "history":
-        case "broadcast": {
+        case "broadcast":
+        case "forwards":
+        case "sshKeys": {
           const pane = tab && stateRef.current.panes[tab.activePane];
-          if (command !== "broadcast" && (!pane || pane.target.kind === "ftp")) return;
+          if (command === "forwards" && pane?.target.kind !== "ssh") return;
+          if (
+            (command === "snippets" || command === "history") &&
+            (!pane || pane.target.kind === "ftp")
+          )
+            return;
           setPalette(command);
           return;
         }
@@ -586,6 +597,24 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
         <HistoryPalette
           scope={historyScope(activeTerminal)}
           onPick={pickHistory}
+          onClose={closePalette}
+        />
+      )}
+      {palette === "forwards" && activePaneId && (
+        <ForwardsDialog
+          session={getPane(activePaneId)?.sessionId ?? null}
+          title={autoTitle(activePaneId)}
+          onClose={closePalette}
+        />
+      )}
+      {palette === "sshKeys" && (
+        <KeyDialog
+          install={(() => {
+            const session = activePaneId ? getPane(activePaneId)?.sessionId : null;
+            return activeTerminal?.kind === "ssh" && activePaneId && session != null
+              ? { session, title: autoTitle(activePaneId) }
+              : null;
+          })()}
           onClose={closePalette}
         />
       )}

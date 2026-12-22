@@ -28,6 +28,8 @@ export const COMMANDS = [
   "snippets",
   "history",
   "broadcast",
+  "forwards",
+  "sshKeys",
 ] as const;
 
 export type Command = (typeof COMMANDS)[number];
@@ -57,6 +59,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   snippets: "Ctrl+Shift+S",
   history: "Ctrl+Shift+H",
   broadcast: "Ctrl+Shift+B",
+  forwards: null,
+  sshKeys: null,
 };
 
 const CODE_NAMES: Record<string, string> = {

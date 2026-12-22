@@ -103,3 +103,90 @@
   background: #0284c7;
   border-color: #0369a1;
 }
+
+.dialog.wide {
+  width: min(640px, 92vw);
+  max-height: 85vh;
+  overflow: auto;
+}
+
+.jump-list,
+.forward-list,
+.key-list {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.forward-list,
+.key-list {
+  padding: 0;
+  list-style: none;
+}
+
+.jump-list li,
+.forward-list li,
+.key-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.jump-list .jump-end {
+  opacity: 0.7;
+}
+
+.forward-list li.failed em {
+  color: #dc2626;
+  font-style: normal;
+}
+
+.forward-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.forward-form input.host {
+  width: 130px;
+}
+
+.forward-form input.port {
+  width: 64px;
+}
+
+.forward-help {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.key-list li {
+  border-bottom: 1px solid var(--border);
+}
+
+.key-alg,
+.key-comment,
+.key-fp {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.key-fp {
+  font-family: Consolas, monospace;
+  word-break: break-all;
+}
+
+.key-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.key-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

@@ -4,13 +4,14 @@ import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { ShellInfo } from "../terminal/api";
 import { describeError } from "../terminal/errors";
-import type { SshAuth } from "../ssh/api";
+import type { ForwardSpec, SshAuth } from "../ssh/api";
+import { JumpHosts, SavedForwards } from "../ssh/SshExtras";
 import { validateTarget, type AuthKind } from "../ssh/validate";
 import { UnlockDialog } from "../vault/VaultUI";
 import { useVault } from "../vault/vault";
 import { DEFAULT_SERIAL, serialProblem, type SerialSettings } from "../line/api";
 import { SerialFields } from "../line/SerialFields";
-import { sessionsApi, type SavedSession, type SavedTarget } from "./api";
+import { sessionsApi, useSessions, type SavedSession, type SavedTarget } from "./api";
 import { targetText } from "./search";
 import "../ssh/ssh.css";
 
@@ -84,6 +85,10 @@ export function SessionEditor({
   );
   const [clearSecret, setClearSecret] = useState(false);
   const [noHistory, setNoHistory] = useState(Boolean(draft.noHistory));
+  const [jumps, setJumps] = useState<string[]>(ssh?.jumps ?? []);
+  const [forwards, setForwards] = useState<ForwardSpec[]>(ssh?.forwards ?? []);
+  const [agentForward, setAgentForward] = useState(ssh?.agentForward ?? false);
+  const { sessions } = useSessions();
   const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<string | null>(null);
@@ -115,7 +120,16 @@ export function SessionEditor({
       }
       const a: SshAuth =
         auth === "key" ? { kind: "key", path: keyPath.trim() } : ({ kind: auth } as SshAuth);
-      target = { kind: "ssh", host: host.trim(), port: Number(port), user, auth: a };
+      target = {
+        kind: "ssh",
+        host: host.trim(),
+        port: Number(port),
+        user,
+        auth: a,
+        ...(jumps.length ? { jumps } : {}),
+        ...(forwards.length ? { forwards } : {}),
+        ...(agentForward ? { agentForward } : {}),
+      };
     } else if (kind === "telnet") {
       const problem = validateTarget(host, port, "user", "password", "");
       if (problem) {
@@ -296,7 +310,7 @@ export function SessionEditor({
                 </label>
                 <fieldset className="ssh-auth">
                   <legend>{t("ssh.auth")}</legend>
-                  {(["password", "key", "keyboardInteractive"] as const).map((k) => (
+                  {(["password", "key", "agent", "keyboardInteractive"] as const).map((k) => (
                     <label key={k}>
                       <input
                         type="radio"
@@ -341,7 +355,12 @@ export function SessionEditor({
           </label>
         ) : null}
 
-        <details className="session-more" open={Boolean(draft.folder || draft.tags.length)}>
+        <details
+          className="session-more"
+          open={Boolean(
+            draft.folder || draft.tags.length || ssh?.jumps?.length || ssh?.forwards?.length,
+          )}
+        >
           <summary>{t("sessions.more")}</summary>
           <label className="ssh-field">
             <span>{t("sessions.folder")}</span>
@@ -375,6 +394,21 @@ export function SessionEditor({
               {t("history.noHistory")}
             </label>
           )}
+          {kind === "ssh" && (
+            <>
+              <JumpHosts value={jumps} onChange={setJumps} sessions={sessions} ownId={draft.id} />
+              <SavedForwards value={forwards} onChange={setForwards} />
+              <label className="vault-check">
+                <input
+                  type="checkbox"
+                  checked={agentForward}
+                  onChange={(e) => setAgentForward(e.target.checked)}
+                />
+                {t("agent.forward")}
+              </label>
+              {agentForward && <p className="ssh-error">{t("agent.forwardWarning")}</p>}
+            </>
+          )}
           {kind === "ftp" && (
             <label className="vault-check">
               <input
@@ -385,7 +419,8 @@ export function SessionEditor({
               {t("files.activeMode")}
             </label>
           )}
-          {((kind === "ssh" && auth !== "keyboardInteractive") || kind === "ftp") && (
+          {((kind === "ssh" && auth !== "keyboardInteractive" && auth !== "agent") ||
+            kind === "ftp") && (
             <div className="ssh-field">
               <span>{secretLabel}</span>
               {vault?.unlocked ? (

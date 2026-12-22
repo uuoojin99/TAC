@@ -91,7 +91,7 @@ export function SshConnectDialog({ initial, onConnect, onCancel }: Props) {
         </label>
         <fieldset className="ssh-auth">
           <legend>{t("ssh.auth")}</legend>
-          {(["password", "key", "keyboardInteractive"] as const).map((k) => (
+          {(["password", "key", "agent", "keyboardInteractive"] as const).map((k) => (
             <label key={k}>
               <input
                 type="radio"

@@ -11,9 +11,21 @@ interface Props {
   onPaste: () => void;
   onSearch: () => void;
   onClose: () => void;
+  /** More actions after a separator (snippets, forwards ...). */
+  extra?: { label: string; chord: string | null; onClick: () => void }[];
 }
 
-export function ContextMenu({ x, y, canCopy, chords, onCopy, onPaste, onSearch, onClose }: Props) {
+export function ContextMenu({
+  x,
+  y,
+  canCopy,
+  chords,
+  onCopy,
+  onPaste,
+  onSearch,
+  onClose,
+  extra = [],
+}: Props) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
 
@@ -42,7 +54,7 @@ export function ContextMenu({ x, y, canCopy, chords, onCopy, onPaste, onSearch, 
 
   // Keep the menu inside the window.
   const left = Math.min(x, window.innerWidth - 200);
-  const top = Math.min(y, window.innerHeight - 120);
+  const top = Math.min(y, window.innerHeight - 120 - extra.length * 30);
 
   return (
     <div ref={ref} className="context-menu" role="menu" style={{ left, top }}>
@@ -58,6 +70,13 @@ export function ContextMenu({ x, y, canCopy, chords, onCopy, onPaste, onSearch, 
         <span>{t("terminal.menu.search")}</span>
         {chords.search && <kbd>{chords.search}</kbd>}
       </button>
+      {extra.length > 0 && <hr />}
+      {extra.map((item) => (
+        <button key={item.label} type="button" role="menuitem" onClick={run(item.onClick)}>
+          <span>{item.label}</span>
+          {item.chord && <kbd>{item.chord}</kbd>}
+        </button>
+      ))}
     </div>
   );
 }

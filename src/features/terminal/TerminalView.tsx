@@ -541,6 +541,20 @@ export function TerminalView({
           onCopy={() => void copySelection()}
           onPaste={() => void pasteClipboard()}
           onSearch={() => setSearchOpen(true)}
+          extra={[
+            ...(["snippets", "history"] as const).map((c) => ({
+              label: t(`keybindings.commands.${c}`),
+              chord: bindings[c],
+              onClick: () => onCommand(c),
+            })),
+            ...(target.kind === "ssh"
+              ? (["forwards", "sshKeys"] as const).map((c) => ({
+                  label: t(`keybindings.commands.${c}`),
+                  chord: bindings[c],
+                  onClick: () => onCommand(c),
+                }))
+              : []),
+          ]}
           onClose={() => {
             setMenu(null);
             termRef.current?.focus();

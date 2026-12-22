@@ -12,6 +12,18 @@ services:
       context: ./ssh
       args: { SFTP: "no" }
     ports: ["2223:22"]
+  ssh-inner:
+    # Reachable only from the other containers: connect through "ssh" as a jump host.
+    build: ./ssh
+  web:
+    # A web page only the servers can reach, for local forwards and the SOCKS proxy.
+    image: alpine:3.21
+    command:
+      [
+        "sh",
+        "-c",
+        "mkdir -p /www && echo tac-forward-ok > /www/index.html && httpd -f -p 80 -h /www",
+      ]
   ftp:
     build: ./ftp
     environment: { MODE: plain }

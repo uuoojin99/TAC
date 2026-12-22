@@ -9,6 +9,7 @@ import { UpdateNotice, UpdateSettings } from "./features/updates/UpdateUI";
 import { BackupSettings } from "./features/sessions/BackupSettings";
 import { QueueSettings } from "./features/files/QueueSettings";
 import { HistorySettings } from "./features/snippets/HistorySettings";
+import { KeyManager } from "./features/ssh/KeyManager";
 import { startVault } from "./features/vault/vault";
 import { VaultButton, VaultSettings } from "./features/vault/VaultUI";
 import { Workspace } from "./features/workspace/Workspace";
@@ -141,6 +142,8 @@ export function App() {
             <KeybindingSettings />
             <h3>{t("vault.title")}</h3>
             <VaultSettings />
+            <h3>{t("keys.title")}</h3>
+            <KeyManager />
             <h3>{t("history.settingsTitle")}</h3>
             <HistorySettings />
             <h3>{t("files.queueTitle")}</h3>

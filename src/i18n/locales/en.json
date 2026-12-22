@@ -90,7 +90,11 @@
     "file_exists": "Something with that name already exists.",
     "file_unsupported": "This server doesn't support that.",
     "file_failed": "The file operation failed.",
-    "tls_failed": "The secure (TLS) connection failed. Check the server's certificate."
+    "tls_failed": "The secure (TLS) connection failed. Check the server's certificate.",
+    "no_agent": "No SSH agent is running. Start the Windows 'OpenSSH Authentication Agent' service or Pageant, then reconnect.",
+    "jump_failed": "A jump host couldn't reach the next server.",
+    "forward_failed": "Couldn't start the port forward.",
+    "key_exists": "A key file with that name already exists. Pick another name."
   },
   "tabs": {
     "label": "Tabs",
@@ -135,7 +139,9 @@
       "search": "Find",
       "snippets": "Snippets and macros",
       "history": "Search history",
-      "broadcast": "Type in several sessions"
+      "broadcast": "Type in several sessions",
+      "forwards": "Port forwarding",
+      "sshKeys": "SSH keys"
     },
     "change": "Change shortcut for {{command}}",
     "clear": "Remove shortcut for {{command}}",
@@ -155,7 +161,8 @@
     "authKinds": {
       "password": "Password",
       "key": "Key file",
-      "keyboardInteractive": "Keyboard-interactive"
+      "keyboardInteractive": "Keyboard-interactive",
+      "agent": "SSH agent"
     },
     "keyFile": "Private key file",
     "browse": "Browse…",
@@ -272,7 +279,7 @@
     "protocol": "Type",
     "localShell": "Local shell",
     "shell": "Shell",
-    "more": "Folder, tags, saved password",
+    "more": "More options (folder, tags, saved password, jump hosts, forwarding)",
     "folder": "Folder",
     "folderPlaceholder": "e.g. Work/Production",
     "tags": "Tags",
@@ -489,5 +496,70 @@
     "toggle": "Type in several sessions at once",
     "button": "Broadcast",
     "on": "Typing in {{count}} sessions:"
+  },
+  "jumps": {
+    "title": "Jump hosts (in this order)",
+    "add": "Add a saved session to go through…",
+    "none": "No other SSH sessions to go through",
+    "remove": "Remove {{name}}",
+    "thenTarget": "→ this session's server",
+    "missing": "(deleted session)"
+  },
+  "agent": {
+    "forward": "Agent forwarding (the server may use this PC's SSH agent keys)",
+    "forwardWarning": "Only for servers you trust: while connected, its administrators can log in elsewhere with your keys."
+  },
+  "forwards": {
+    "title": "Port forwarding · {{name}}",
+    "saved": "Port forwards (started on connect)",
+    "empty": "No forwards running.",
+    "notConnected": "The session isn't connected.",
+    "kind": "Forward type",
+    "kinds": {
+      "local": "Local",
+      "remote": "Remote",
+      "dynamic": "SOCKS proxy"
+    },
+    "bindHost": "Listen address on this PC",
+    "serverHost": "Listen address on the server",
+    "bindPort": "Listen port",
+    "destHost": "Host to reach from the server",
+    "localHost": "Host to reach from this PC",
+    "destPort": "Port to reach",
+    "add": "Add",
+    "stop": "Stop",
+    "remove": "Remove {{name}}",
+    "failed": "Failed: {{reason}}",
+    "help": {
+      "local": "Connections to this PC's port go through the server to the destination (ssh -L).",
+      "remote": "Connections to the server's port come back to the destination here (ssh -R).",
+      "dynamic": "Opens a SOCKS5/SOCKS4 proxy on this PC that connects through the server (ssh -D)."
+    },
+    "exposed": "Other than 127.0.0.1, other PCs on your network can use this port too.",
+    "invalid": {
+      "bindHost": "The listen address isn't valid.",
+      "bindPort": "The listen port must be 1–65535.",
+      "destination": "Check the destination host and port (1–65535)."
+    }
+  },
+  "keys": {
+    "title": "SSH keys",
+    "empty": "No keys in your ~/.ssh folder.",
+    "copy": "Copy public key",
+    "copied": "Copied the public key of {{name}}.",
+    "install": "Add to this server",
+    "installHint": "Adds the public key to ~/.ssh/authorized_keys on {{name}}",
+    "installed": "Added the public key to {{name}}. You can log in with this key from now on.",
+    "present": "{{name}} already has this key.",
+    "new": "New key",
+    "type": "Type",
+    "ed25519": "Ed25519 (recommended)",
+    "rsa": "RSA 4096-bit (for old servers)",
+    "fileName": "File name (in ~/.ssh)",
+    "comment": "Comment",
+    "passphrase": "Passphrase (leave empty for none)",
+    "generate": "Create",
+    "making": "Creating…",
+    "made": "Created {{path}}."
   }
 }

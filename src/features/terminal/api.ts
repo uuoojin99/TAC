@@ -46,7 +46,11 @@ export type ErrorCode =
   | "file_exists"
   | "file_unsupported"
   | "file_failed"
-  | "tls_failed";
+  | "tls_failed"
+  | "no_agent"
+  | "jump_failed"
+  | "forward_failed"
+  | "key_exists";
 
 export interface AppError {
   code: ErrorCode;

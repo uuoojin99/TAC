@@ -100,11 +100,12 @@
 
 ## 10. 고급 SSH
 
-- [ ] 점프 호스트 (다단계 ProxyJump)
-- [ ] 포트 포워딩 (로컬·원격·SOCKS, 저장, 실행 중 목록)
-- [ ] SSH 에이전트 (Windows OpenSSH named pipe, Pageant, 세션별 에이전트 포워딩 기본 꺼짐)
-- [ ] 키 관리 화면 (Ed25519·RSA 생성, 공개 키 복사·서버 등록)
+- [x] 점프 호스트 (다단계 ProxyJump)
+- [x] 포트 포워딩 (로컬·원격·SOCKS, 저장, 실행 중 목록)
+- [x] SSH 에이전트 (Windows OpenSSH named pipe, Pageant, 세션별 에이전트 포워딩 기본 꺼짐)
+- [x] 키 관리 화면 (Ed25519·RSA 생성, 공개 키 복사·서버 등록)
 - [ ] **완료 조건:** 점프 호스트 경유 접속, 세 가지 포워딩 동작.
+  - 구현·단위 테스트 끝. test-env(`ssh-inner`, `web`)로 앱에서 확인 남음.
 
 ## 11. 안정화와 테스터 피드백
 

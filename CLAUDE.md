@@ -26,7 +26,7 @@ Tauri 2 · Rust + tokio · React + TypeScript + Vite · xterm.js(fit, search, we
 
 ```
 src-tauri/src/
-  transport/   터미널 프로토콜. mod.rs(trait), local.rs(ConPTY), shells.rs(셸 감지), ssh.rs(russh), telnet.rs, serial.rs
+  transport/   터미널 프로토콜. mod.rs(trait), local.rs(ConPTY), shells.rs(셸 감지), ssh.rs(russh), agent.rs, forward.rs(포트 포워딩·SOCKS), keys.rs(키 파일), telnet.rs, serial.rs
   files/       파일 프로토콜. mod.rs(FileProvider trait·경로 도우미), sftp.rs(russh-sftp), scp.rs, ftp.rs(suppaftp), transfer.rs(진행률·취소·이어받기)
   vault/       암호화 저장소. mod.rs(Vault), crypto.rs(Argon2id·XChaCha20), keystore.rs(자격 증명 관리자), backup.rs
   session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs), 저장 세션(store.rs), 가져오기(import.rs), 히스토리(history.rs), 스니펫(snippets.rs)
@@ -57,6 +57,13 @@ docs/
 - 답으로 온 비밀은 `Zeroizing<String>`으로 감싸고 로그에 남기지 않는다. 프런트는 비밀 입력칸을 비제어 input으로 두고 보낸 뒤 바로 비운다. 연결 정보(`SshTarget`)에는 비밀이 없다.
 - 호스트 키는 앱 데이터 폴더의 `known_hosts`(OpenSSH 형식)에 저장한다. 처음이면 지문(SHA256)을 보여 주고 확인을 받고, 다르면 `host_key_changed`로 연결을 막는다.
 - 연결이 끊기면 `TransportEvent::Disconnected` → `SessionEvent::Disconnected`. 화면은 "다시 연결" 버튼을 보인다. keepalive 30초, 3번 응답 없으면 끊김.
+
+## 고급 SSH
+
+- 점프 호스트: `SshOptions.jumps`는 저장된 SSH 세션 ID 목록(최대 5, 자기 자신·중복 불가). 각 단계는 그 세션의 인증과 저장 비밀을 쓰고 호스트 키도 따로 확인한다. 앞 단계의 `direct-tcpip` 채널 위에 다음 SSH를 연다(`connect_stream`). 앞 단계 연결은 마지막 연결이 끝날 때 함께 끊는다.
+- 에이전트(`transport/agent.rs`): Windows OpenSSH 파이프 `\\.\pipe\openssh-ssh-agent` → Pageant 순. 인증 방식 `agent`는 키를 5개까지 시도. 에이전트 포워딩은 세션별 선택(기본 꺼짐, 편집 창에 경고), 켠 연결만 서버의 agent 채널을 받는다.
+- 포트 포워딩(`transport/forward.rs`, `commands/forward.rs`): 로컬·SOCKS(SOCKS5 무인증·SOCKS4/4a, CONNECT만)는 이 PC에서 listen, 원격은 `tcpip_forward` + 핸들러가 요청한 주소만 받는다. 저장된 포워딩은 연결할 때 시작하고 실패해도 연결은 유지(목록에 이유 표시). 터미널을 닫으면 모두 멈춘다. 실행 중 목록은 터미널 우클릭 → 포트 포워딩.
+- 키(`transport/keys.rs`): `~/.ssh`의 `x.pub` + `x` 쌍을 목록으로 보인다(공개 키만 프런트로). 생성은 Ed25519·RSA(4096), 패스프레이즈가 있으면 OpenSSH 형식 암호화, 기존 파일은 덮어쓰지 않는다(`create_new`). 서버 등록은 터미널의 연결에서 `authorized_keys`에 한 번만 추가하는 셸 명령.
 
 ## Telnet·시리얼
 
