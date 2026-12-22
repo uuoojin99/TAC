@@ -1,0 +1,239 @@
+.workspace-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.session-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 260px;
+  min-width: 200px;
+  padding: 8px 0 0;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.quick-connect,
+.sidebar-tools,
+.sidebar-subtools {
+  display: flex;
+  gap: 4px;
+  padding: 0 8px;
+}
+
+.quick-connect input,
+.sidebar-tools input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  font: inherit;
+}
+
+.quick-connect input[aria-invalid="true"] {
+  outline: 2px solid #dc2626;
+}
+
+.quick-connect button,
+.sidebar-tools button {
+  padding: 4px 10px;
+  font: inherit;
+}
+
+.sidebar-subtools {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+}
+
+.sidebar-subtools select {
+  font: inherit;
+}
+
+.sidebar-error,
+.sidebar-notice {
+  margin: 0;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.sidebar-error {
+  color: #dc2626;
+}
+
+.sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+
+.sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 0 2px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.sidebar-empty {
+  padding: 8px;
+  color: var(--muted);
+}
+
+.sidebar-empty p {
+  margin: 0 0 6px;
+}
+
+.session-list,
+.session-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-row,
+.folder-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 8px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: default;
+  user-select: none;
+}
+
+.session-row:hover,
+.folder-row:hover {
+  background: var(--border);
+}
+
+.session-row.selected {
+  background: color-mix(in srgb, #0284c7 22%, transparent);
+}
+
+.session-row:focus-visible,
+.folder-row:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: -2px;
+}
+
+.folder-row {
+  font-weight: 600;
+}
+
+.folder-caret {
+  width: 10px;
+  color: var(--muted);
+}
+
+.folder-rename {
+  width: calc(100% - 16px);
+  margin: 2px 8px;
+  font: inherit;
+}
+
+.session-kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: #0284c7;
+  flex: none;
+}
+
+.session-kind.local {
+  background: #64748b;
+}
+
+.session-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-folder,
+.session-tag {
+  flex: none;
+  max-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.session-tag {
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.recent-item {
+  display: flex;
+  align-items: center;
+}
+
+.recent-save {
+  visibility: hidden;
+  margin-right: 6px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 11px;
+}
+
+.recent-item:hover .recent-save,
+.recent-save:focus-visible {
+  visibility: visible;
+}
+
+.session-menu .danger {
+  color: #dc2626;
+}
+
+.session-editor select {
+  padding: 5px 8px;
+  font: inherit;
+}
+
+.session-more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.session-more summary {
+  cursor: pointer;
+}
+
+.session-more[open] {
+  display: flex;
+}
+
+.session-more > label,
+.session-more > div {
+  margin-top: 8px;
+}
+
+.sidebar-toggle[aria-pressed="true"] {
+  background: var(--panel);
+}

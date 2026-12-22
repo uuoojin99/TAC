@@ -17,8 +17,13 @@ import {
 } from "./layout";
 import type { SshTarget } from "../ssh/api";
 
-/** What a pane connects to. Secrets are never part of it. */
-export type SessionTarget = { kind: "local"; shellId: string } | ({ kind: "ssh" } & SshTarget);
+/**
+ * What a pane connects to. Secrets are never part of it. An SSH target from
+ * a saved session carries its id (so Rust can use a saved password) and name.
+ */
+export type SessionTarget =
+  | { kind: "local"; shellId: string; name?: string }
+  | ({ kind: "ssh"; sessionId?: string; name?: string } & SshTarget);
 
 export interface PaneInfo {
   target: SessionTarget;

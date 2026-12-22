@@ -30,7 +30,16 @@ export type ErrorCode =
   | "auth_failed"
   | "key_failed"
   | "cancelled"
-  | "protocol_error";
+  | "protocol_error"
+  | "not_found"
+  | "vault_missing"
+  | "vault_exists"
+  | "vault_locked"
+  | "wrong_password"
+  | "weak_password"
+  | "vault_corrupt"
+  | "store_failed"
+  | "import_failed";
 
 export interface AppError {
   code: ErrorCode;

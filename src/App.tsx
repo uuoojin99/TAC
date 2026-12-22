@@ -6,6 +6,9 @@ import { terminalApi, type ShellInfo } from "./features/terminal/api";
 import { describeError } from "./features/terminal/errors";
 import { TerminalSettingsForm } from "./features/terminal/TerminalSettingsForm";
 import { UpdateNotice, UpdateSettings } from "./features/updates/UpdateUI";
+import { BackupSettings } from "./features/sessions/BackupSettings";
+import { startVault } from "./features/vault/vault";
+import { VaultButton, VaultSettings } from "./features/vault/VaultUI";
 import { Workspace } from "./features/workspace/Workspace";
 import "./App.css";
 
@@ -34,6 +37,8 @@ export function App() {
   useEffect(() => {
     document.title = t("app.title");
   }, [t]);
+
+  useEffect(() => startVault(), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,7 +93,12 @@ export function App() {
               windowsBuild={shells.windowsBuild}
               defaultShellId={defaultShell}
               shellLabel={shellLabel}
-              toolbarEnd={settingsButton}
+              toolbarEnd={
+                <>
+                  <VaultButton />
+                  {settingsButton}
+                </>
+              }
             />
           ) : (
             <>
@@ -127,6 +137,10 @@ export function App() {
             <TerminalSettingsForm />
             <h3>{t("keybindings.title")}</h3>
             <KeybindingSettings />
+            <h3>{t("vault.title")}</h3>
+            <VaultSettings />
+            <h3>{t("backup.title")}</h3>
+            <BackupSettings />
             <h3>{t("updates.title")}</h3>
             <UpdateSettings />
           </aside>

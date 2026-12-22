@@ -30,7 +30,7 @@ export interface PromptRequest {
 
 export const sshApi = {
   open(
-    target: SshTarget,
+    target: SshTarget & { sessionId?: string },
     cols: number,
     rows: number,
     onData: (bytes: Uint8Array) => void,
@@ -38,6 +38,7 @@ export const sshApi = {
     onPrompt: (request: PromptRequest) => void,
   ): Promise<number> {
     return invoke<number>("ssh_open", {
+      sessionId: target.sessionId ?? null,
       host: target.host,
       port: target.port,
       user: target.user,

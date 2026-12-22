@@ -16,16 +16,29 @@ import { TerminalView } from "../terminal/TerminalView";
 import { computeRects, paneIds, type Direction, type PaneId } from "./layout";
 import { targetLabel, type SshTarget } from "../ssh/api";
 import { SshConnectDialog } from "../ssh/SshConnectDialog";
+import { SessionSidebar } from "../sessions/SessionSidebar";
 import { TabBar } from "./TabBar";
 import { useCloseGuard } from "./useCloseGuard";
 import {
   activeTabOf,
   emptyWorkspace,
   workspaceReducer,
+  type SessionTarget,
   type WorkspaceAction,
   type WorkspaceState,
 } from "./model";
 import "./workspace.css";
+import "../sessions/sessions.css";
+
+const SIDEBAR_KEY = "tac.sessions.sidebar";
+
+function readSidebar(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
 
 interface Props {
   shells: ShellInfo[];
@@ -73,6 +86,22 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [sshDialog, setSshDialog] = useState(false);
+  const [sshInitial, setSshInitial] = useState<SshTarget | undefined>(undefined);
+  const [sidebar, setSidebar] = useState(readSidebar);
+  const toggleSidebar = () =>
+    setSidebar((open) => {
+      try {
+        localStorage.setItem(SIDEBAR_KEY, open ? "0" : "1");
+      } catch {
+        // Not remembered this time.
+      }
+      return !open;
+    });
+  const openTarget = useCallback(
+    (target: SessionTarget) =>
+      dispatch({ type: "newTab", tabId: newId("t"), paneId: newId("p"), target }),
+    [],
+  );
   // The last SSH connection, to prefill the dialog. Kept only while the app runs.
   const [lastSsh, setLastSsh] = useState<SshTarget | undefined>(undefined);
   // Bumped to give keyboard focus back to the active terminal (after a
@@ -194,6 +223,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
   const shellById = useMemo(() => new Map(shells.map((s) => [s.id, s])), [shells]);
   const autoTitle = (paneId: PaneId) => {
     const target = state.panes[paneId]?.target;
+    if (target?.name) return target.name;
     if (target?.kind === "ssh") return targetLabel(target);
     const shell = target && shellById.get(target.shellId);
     return shell ? shellLabel(shell) : t("tabs.untitled");
@@ -259,6 +289,15 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
   return (
     <div className="workspace">
       <div className="workspace-bar">
+        <button
+          type="button"
+          className="toolbar-button sidebar-toggle"
+          aria-pressed={sidebar}
+          title={t("sessions.toggle")}
+          onClick={toggleSidebar}
+        >
+          {t("sessions.title")}
+        </button>
         <TabBar
           tabs={tabViews}
           shells={shells}
@@ -277,74 +316,91 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
           }}
           onMove={(tabId, toIndex) => dispatch({ type: "moveTab", tabId, toIndex })}
           onNewTab={newTab}
-          onSshConnect={() => setSshDialog(true)}
+          onSshConnect={() => {
+            setSshInitial(undefined);
+            setSshDialog(true);
+          }}
         />
         {toolbarEnd}
       </div>
-      <div className="workspace-area" ref={areaRef}>
-        {state.tabs.length === 0 && (
-          <div className="workspace-empty">
-            <p>{t("tabs.none")}</p>
-            <button type="button" onClick={() => newTab()}>
-              {t("tabs.new")}
-            </button>
-          </div>
-        )}
-        {Object.keys(state.panes).map((paneId) => {
-          const place = placements.get(paneId);
-          if (!place) return null;
-          const visible = place.tabId === state.activeTab;
-          const active = visible && activeTab?.activePane === paneId;
-          return (
-            <div
-              key={paneId}
-              className={`pane${active && multiPane ? " pane-active" : ""}`}
-              style={{
-                left: pct(place.rect.x),
-                top: pct(place.rect.y),
-                width: pct(place.rect.w),
-                height: pct(place.rect.h),
-                visibility: visible ? "visible" : "hidden",
-              }}
-              aria-hidden={!visible}
-            >
-              <TerminalView
-                target={state.panes[paneId]!.target}
-                windowsBuild={windowsBuild}
-                active={active}
-                visible={visible}
-                onFocus={() => dispatch({ type: "focusPane", paneId })}
-                onRunningChange={(r) => setRunning(paneId, r)}
-                onCommand={runCommand}
-                focusRequest={focusRequest}
-              />
-            </div>
-          );
-        })}
-        {dividers.map((d) => (
-          <div
-            key={d.splitId}
-            className={`divider divider-${d.direction}`}
-            role="separator"
-            aria-orientation={d.direction === "row" ? "vertical" : "horizontal"}
-            style={
-              d.direction === "row"
-                ? { left: pct(d.line.x), top: pct(d.line.y), height: pct(d.line.h) }
-                : { left: pct(d.line.x), top: pct(d.line.y), width: pct(d.line.w) }
-            }
-            onPointerDown={startDrag(d.splitId, d.direction, d.area)}
+      <div className="workspace-body">
+        {sidebar && (
+          <SessionSidebar
+            shells={shells}
+            shellLabel={shellLabel}
+            onOpen={openTarget}
+            onSshDialog={(initial) => {
+              setSshInitial(initial);
+              setSshDialog(true);
+            }}
           />
-        ))}
+        )}
+        <div className="workspace-area" ref={areaRef}>
+          {state.tabs.length === 0 && (
+            <div className="workspace-empty">
+              <p>{t("tabs.none")}</p>
+              <button type="button" onClick={() => newTab()}>
+                {t("tabs.new")}
+              </button>
+            </div>
+          )}
+          {Object.keys(state.panes).map((paneId) => {
+            const place = placements.get(paneId);
+            if (!place) return null;
+            const visible = place.tabId === state.activeTab;
+            const active = visible && activeTab?.activePane === paneId;
+            return (
+              <div
+                key={paneId}
+                className={`pane${active && multiPane ? " pane-active" : ""}`}
+                style={{
+                  left: pct(place.rect.x),
+                  top: pct(place.rect.y),
+                  width: pct(place.rect.w),
+                  height: pct(place.rect.h),
+                  visibility: visible ? "visible" : "hidden",
+                }}
+                aria-hidden={!visible}
+              >
+                <TerminalView
+                  target={state.panes[paneId]!.target}
+                  windowsBuild={windowsBuild}
+                  active={active}
+                  visible={visible}
+                  onFocus={() => dispatch({ type: "focusPane", paneId })}
+                  onRunningChange={(r) => setRunning(paneId, r)}
+                  onCommand={runCommand}
+                  focusRequest={focusRequest}
+                />
+              </div>
+            );
+          })}
+          {dividers.map((d) => (
+            <div
+              key={d.splitId}
+              className={`divider divider-${d.direction}`}
+              role="separator"
+              aria-orientation={d.direction === "row" ? "vertical" : "horizontal"}
+              style={
+                d.direction === "row"
+                  ? { left: pct(d.line.x), top: pct(d.line.y), height: pct(d.line.h) }
+                  : { left: pct(d.line.x), top: pct(d.line.y), width: pct(d.line.w) }
+              }
+              onPointerDown={startDrag(d.splitId, d.direction, d.area)}
+            />
+          ))}
+        </div>
       </div>
       {sshDialog && (
         <SshConnectDialog
-          initial={lastSsh}
+          initial={sshInitial ?? lastSsh}
           onCancel={() => {
             setSshDialog(false);
             refocus();
           }}
           onConnect={(target) => {
             setSshDialog(false);
+            setSshInitial(undefined);
             setLastSsh(target);
             dispatch({
               type: "newTab",
