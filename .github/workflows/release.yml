@@ -1,0 +1,54 @@
+name: Release
+
+# Pushing a tag such as v0.2.0 builds the Windows installers and publishes
+# them as a pre-release. The tag must match the app version
+# (npm run version:set 0.2.0 before tagging).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Build and publish (Windows)
+    runs-on: windows-latest
+    permissions:
+      contents: write # create the release and upload installers
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Check the tag matches the app version
+        run: node scripts/version.mjs check "${{ github.ref_name }}"
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm test
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test --locked
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: TAC ${{ github.ref_name }}
+          releaseBody: |
+            Test build. See the README for how to install it and what to expect from Windows SmartScreen.
+            테스트 빌드입니다. 설치 방법과 SmartScreen 경고 대처는 README를 확인하세요.
+          releaseDraft: false
+          prerelease: true
