@@ -270,7 +270,7 @@
     "protocol": "Type",
     "localShell": "Local shell",
     "shell": "Shell",
-    "more": "More options (folder, tags, jump hosts, forwarding)",
+    "more": "More options (folder, tags, terminal color, jump hosts, forwarding)",
     "folder": "Folder",
     "folderPlaceholder": "e.g. Work/Production",
     "tags": "Tags",
@@ -465,14 +465,14 @@
     "allSessions": "All sessions",
     "keys": "Enter inserts · Ctrl+Enter runs",
     "empty": "No commands recorded.",
-    "locked": "History is encrypted in the credential vault. Unlock the vault to see and record it.",
+    "locked": "The history is kept in the encrypted store, which could not be opened, so it is not shown now.",
     "run": "Run",
     "remove": "Remove from history",
     "clearThis": "Clear this session's history",
     "clearAll": "Clear all history",
     "noHistory": "Don't keep a command history for this session",
     "settingsTitle": "History and suggestions",
-    "record": "Record command history (only while the vault is unlocked; password prompts are never recorded)",
+    "record": "Keep a command history (encrypted; password input is never kept)",
     "suggest": "Suggest completions while typing (take one with →)",
     "clearEverything": "Clear all history",
     "cleared": "Cleared."
@@ -609,5 +609,16 @@
       "pink": "Pink",
       "slate": "Grey"
     }
+  },
+  "terminalColor": {
+    "background": "Terminal background",
+    "themeDefault": "Theme default",
+    "useDefault": "Use the default",
+    "custom": "Pick another color",
+    "session": "Terminal background",
+    "hint": "To give a session its own color, pick it under More options in the session editor. Text colors follow the background's brightness."
+  },
+  "panel": {
+    "close": "Close panel"
   }
 }

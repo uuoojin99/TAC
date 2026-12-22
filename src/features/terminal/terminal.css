@@ -152,3 +152,42 @@
   border: 0;
   border-top: 1px solid var(--border);
 }
+
+.bg-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.bg-picker .swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+
+.bg-picker .swatch[aria-pressed="true"] {
+  border-color: var(--panel);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.swatch-none {
+  background: linear-gradient(135deg, var(--input) 45%, #ef4444 45%, #ef4444 55%, var(--input) 55%);
+}
+
+.color-input {
+  width: 30px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+}
+
+.session-color {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}

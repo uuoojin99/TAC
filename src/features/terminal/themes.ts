@@ -49,3 +49,36 @@ export const THEMES: Record<TerminalTheme, ITheme> = {
     brightWhite: "#0f172a",
   },
 };
+
+/** Background colors offered in the pickers. */
+export const BACKGROUNDS = [
+  "#0f172a",
+  "#000000",
+  "#1e1e1e",
+  "#0b2a1f",
+  "#2a0f16",
+  "#1f1635",
+  "#ffffff",
+  "#fdf6e3",
+] as const;
+
+export const isHexColor = (c: unknown): c is string =>
+  typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c);
+
+/** Relative brightness of `#rrggbb`, 0 (black) to 1 (white). */
+export function brightness(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+/**
+ * The terminal colors for `theme`, on `background` if one is chosen. The
+ * text colors follow the background (light text on dark, dark on light),
+ * so a picked color never makes the text unreadable.
+ */
+export function themeFor(theme: TerminalTheme, background?: string | null): ITheme {
+  if (!isHexColor(background)) return THEMES[theme];
+  const base = THEMES[brightness(background) > 0.55 ? "light" : "dark"];
+  return { ...base, background, cursorAccent: background };
+}

@@ -74,9 +74,10 @@ export function searchSessions(sessions: SavedSession[], query: string): SavedSe
 /** What a tab opens for a saved session or a recent connection. */
 export function toSessionTarget(s: SavedSession): SessionTarget {
   const noHistory = s.noHistory || undefined;
+  const background = s.color || undefined;
   return s.target.kind === "local"
-    ? { ...s.target, name: s.name, noHistory }
-    : { ...s.target, sessionId: s.id, name: s.name, noHistory };
+    ? { ...s.target, name: s.name, noHistory, background }
+    : { ...s.target, sessionId: s.id, name: s.name, noHistory, background };
 }
 
 export function fromRecent(t: SavedTarget): SessionTarget {

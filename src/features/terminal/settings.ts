@@ -6,6 +6,8 @@ export interface TerminalSettings {
   fontFamily: string;
   fontSize: number;
   theme: TerminalTheme;
+  /** `#rrggbb` instead of the theme's background; `null` keeps the theme's. */
+  background: string | null;
 }
 
 export const FONT_SIZE_MIN = 8;
@@ -19,6 +21,7 @@ export const DEFAULT_SETTINGS: TerminalSettings = {
   fontFamily: DEFAULT_FONT_FAMILY,
   fontSize: 14,
   theme: "dark",
+  background: null,
 };
 
 // Stored in localStorage until the encrypted store arrives (stage 5).
@@ -36,7 +39,11 @@ export function sanitize(value: unknown): TerminalSettings {
     ? Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, size))
     : DEFAULT_SETTINGS.fontSize;
   const theme = v.theme === "light" || v.theme === "dark" ? v.theme : DEFAULT_SETTINGS.theme;
-  return { fontFamily, fontSize, theme };
+  const background =
+    typeof v.background === "string" && /^#[0-9a-fA-F]{6}$/.test(v.background)
+      ? v.background.toLowerCase()
+      : null;
+  return { fontFamily, fontSize, theme, background };
 }
 
 function load(): TerminalSettings {

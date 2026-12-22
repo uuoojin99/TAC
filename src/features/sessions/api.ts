@@ -21,6 +21,8 @@ export interface SavedSession {
   lastUsed: number | null;
   /** Commands typed in this session are not kept in the history. */
   noHistory?: boolean;
+  /** Terminal background for this session, `#rrggbb`. */
+  color?: string;
   /** Whether a password or passphrase is saved; "unknown" while the vault is locked. */
   secret: "saved" | "none" | "unknown";
 }
@@ -37,6 +39,7 @@ export interface SessionInput {
   tags: string[];
   target: SavedTarget;
   noHistory?: boolean;
+  color?: string;
 }
 
 interface SessionsView {

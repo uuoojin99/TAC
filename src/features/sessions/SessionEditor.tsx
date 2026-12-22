@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { BackgroundPicker } from "../terminal/BackgroundPicker";
 import { FTP_DEFAULT_PORT, type FtpSecurity } from "../files/api";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -23,6 +24,7 @@ export interface EditorDraft {
   target: SavedTarget;
   secret?: SavedSession["secret"];
   noHistory?: boolean;
+  color?: string;
 }
 
 interface Props {
@@ -85,6 +87,7 @@ export function SessionEditor({
   );
   const [savePw, setSavePw] = useState(draft.secret === "saved" || !draft.id);
   const [noHistory, setNoHistory] = useState(Boolean(draft.noHistory));
+  const [color, setColor] = useState<string | null>(draft.color ?? null);
   const [jumps, setJumps] = useState<string[]>(ssh?.jumps ?? []);
   const [forwards, setForwards] = useState<ForwardSpec[]>(ssh?.forwards ?? []);
   const [agentForward, setAgentForward] = useState(ssh?.agentForward ?? false);
@@ -183,6 +186,7 @@ export function SessionEditor({
           .filter(Boolean),
         target,
         noHistory: kind === "ftp" ? false : noHistory,
+        color: kind === "ftp" ? undefined : (color ?? undefined),
       });
       if ((kind === "ssh" || kind === "ftp") && vault?.unlocked) {
         if (savePw && secret) await sessionsApi.setSecret(saved.id, secret);
@@ -420,6 +424,16 @@ export function SessionEditor({
               placeholder={t("sessions.tagsPlaceholder")}
             />
           </label>
+          {kind !== "ftp" && (
+            <div className="session-color">
+              <span>{t("terminalColor.session")}</span>
+              <BackgroundPicker
+                value={color}
+                onChange={setColor}
+                noneLabel={t("terminalColor.useDefault")}
+              />
+            </div>
+          )}
           {kind !== "ftp" && (
             <label className="vault-check">
               <input

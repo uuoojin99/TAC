@@ -7,11 +7,12 @@ import {
   updateTerminalSettings,
   useTerminalSettings,
 } from "./settings";
+import { BackgroundPicker } from "./BackgroundPicker";
 
 export function TerminalSettingsForm() {
   const { t } = useTranslation();
   const settings = useTerminalSettings();
-  const ids = { font: useId(), size: useId(), theme: useId() };
+  const ids = { font: useId(), size: useId(), theme: useId(), background: useId() };
 
   return (
     <>
@@ -55,6 +56,16 @@ export function TerminalSettingsForm() {
           <option value="light">{t("settings.terminal.themes.light")}</option>
         </select>
       </div>
+      <div className="field">
+        <span id={ids.background}>{t("terminalColor.background")}</span>
+        <BackgroundPicker
+          value={settings.background}
+          onChange={(background) => updateTerminalSettings({ background })}
+          noneLabel={t("terminalColor.themeDefault")}
+          labelledBy={ids.background}
+        />
+      </div>
+      <p className="settings-note">{t("terminalColor.hint")}</p>
       <div className="field field-end">
         <button type="button" onClick={resetTerminalSettings}>
           {t("settings.terminal.reset")}

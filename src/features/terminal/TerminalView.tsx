@@ -24,7 +24,7 @@ import { AckBatcher, InputQueue } from "./flow";
 import { CTRL_V, isLiteralCtrlV } from "./keys";
 import { SearchBar } from "./SearchBar";
 import { getTerminalSettings, updateTerminalSettings, useTerminalSettings } from "./settings";
-import { THEMES } from "./themes";
+import { themeFor } from "./themes";
 import "./terminal.css";
 
 type Status =
@@ -142,7 +142,7 @@ export function TerminalView({
       allowProposedApi: true, // needed by the unicode11 addon
       fontFamily: initial.fontFamily,
       fontSize: initial.fontSize,
-      theme: THEMES[initial.theme],
+      theme: themeFor(initial.theme, targetRef.current.background ?? initial.background),
       cursorBlink: true,
       scrollback: 10_000,
       windowsPty: { backend: "conpty", buildNumber: windowsBuild ?? undefined },
@@ -461,15 +461,18 @@ export function TerminalView({
     if (active && visible) termRef.current?.focus();
   }, [active, visible, generation, focusRequest]);
 
+  // This session's own color wins over the default one.
+  const background = target.background ?? settings.background;
+
   // Apply font and theme changes to the running terminal.
   useEffect(() => {
     const term = termRef.current;
     if (!term) return;
     term.options.fontFamily = settings.fontFamily;
     term.options.fontSize = settings.fontSize;
-    term.options.theme = THEMES[settings.theme];
+    term.options.theme = themeFor(settings.theme, background);
     fitRef.current?.fit();
-  }, [settings]);
+  }, [settings, background]);
 
   const isRemote = target.kind !== "local";
   const remoteLabel =
@@ -492,6 +495,7 @@ export function TerminalView({
   return (
     <div
       className={`terminal-view theme-${settings.theme}`}
+      style={background ? { background } : undefined}
       onContextMenu={(e) => {
         e.preventDefault();
         setMenu({

@@ -109,6 +109,8 @@ docs/
 - 새 탭(+, Ctrl+Shift+T)과 새로 나눈 칸은 `target: null`인 새 탭 화면(`NewTabPage`)으로 시작한다. 셸·빠른 연결·최근·저장 세션·새 연결 중 고르면 `setTarget`으로 그 칸에 연다. ▾ 메뉴는 셸을 바로 연다.
 - 탭을 끌면 마우스를 따라가고, 작업 영역의 가장자리(왼쪽·오른쪽·위·아래)에 놓으면 그 탭의 칸들이 지금 탭에 붙는다(`mergeTab`, 미리 보기 표시). 나눈 상태에서는 칸마다 제목 줄(닫기, 새 탭으로 떼어 내기 `detachPane`)이 있고, 제목 줄을 탭 줄로 끌어도 떼어 낸다.
 - 화면 테마: `settings/appearance.ts`(`tac.appearance` {mode light|dark, accent}), 기본 라이트. `<html data-theme>`와 `--accent`를 바꾸고 다른 색은 CSS 변수(`--bg --panel --chrome --border --accent-soft`)로만 쓴다. 나눈 칸의 제목 줄도 탭처럼 끌어 가장자리에 놓으면 그쪽으로 옮긴다(`movePane`).
+- 터미널 배경색: 기본은 `tac.terminal`의 `background`, 세션별은 저장 세션의 `color`(`#rrggbb`, Rust에서 검사) → `SessionTarget.background`. 세션 색이 기본보다 우선. 글자색은 배경 밝기에 맞춰 어두운/밝은 팔레트를 고른다(`themeFor`).
+- 세션 목록·파일 패널은 위쪽 제목 줄의 ×로 닫는다(`PanelHead`).
 - 설정은 팝업 창. 세션 목록·파일 패널 너비는 끌어서 바꾸고 `tac.workspace.widths`에 기억한다. Ctrl+휠은 터미널 글자 크기(모든 터미널, 설정에 저장).
 - 모든 탭의 칸을 한 층에 절대 위치로 그리고 칸 ID를 key로 쓴다. 분할해도 `TerminalView`가 다시 마운트되지 않아 셸이 유지된다. 숨은 탭은 `visibility:hidden`, 크기가 0이면 fit하지 않는다.
 - 셸이 실행 중일 때만 칸·탭·창 닫기를 확인한다. 창은 `onCloseRequested` + `destroy()`(`core:window:allow-destroy`).

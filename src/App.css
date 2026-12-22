@@ -19,14 +19,15 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #111827;
+  /* Three clear levels: chrome (tab bar) darkest, work area, then side panels. */
+  --bg: #151d2c;
   --fg: #e2e8f0;
   --muted: #94a3b8;
-  --panel: #1a2333;
-  --border: #334155;
-  --chrome: #0c1220;
-  --input: #111827;
-  --hover: rgb(226 232 240 / 8%);
+  --panel: #1e293b;
+  --border: #3b4860;
+  --chrome: #0a0f1a;
+  --input: #0f1624;
+  --hover: rgb(226 232 240 / 9%);
   --accent: #38bdf8;
 }
 
@@ -244,7 +245,7 @@ body.resizing {
 }
 
 .field select,
-.field input:not([type="checkbox"], [type="radio"]) {
+.field input:not([type="checkbox"], [type="radio"], [type="color"]) {
   width: 200px;
   padding: 4px 8px;
   font: inherit;

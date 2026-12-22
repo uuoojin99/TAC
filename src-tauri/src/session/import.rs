@@ -139,6 +139,7 @@ pub fn parse_ssh_config(text: &str, home: Option<&Path>) -> Vec<SessionInput> {
                 folder: SSH_CONFIG_FOLDER.into(),
                 tags: Vec::new(),
                 no_history: false,
+                color: None,
                 target: Target::Ssh {
                     host,
                     port: b.port.or(defaults.port).unwrap_or(22),
@@ -238,6 +239,7 @@ pub fn putty_session(v: &PuttyValues) -> Option<SessionInput> {
         folder: PUTTY_FOLDER.into(),
         tags: Vec::new(),
         no_history: false,
+        color: None,
         target: Target::Ssh {
             host,
             port,

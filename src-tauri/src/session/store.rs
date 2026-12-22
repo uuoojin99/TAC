@@ -105,6 +105,9 @@ pub struct SavedSession {
     /// Commands typed in this session are not kept in the history.
     #[serde(default)]
     pub no_history: bool,
+    /// Terminal background for this session, `#rrggbb`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 /// A session as the editor sends it. No id means a new session.
@@ -120,6 +123,8 @@ pub struct SessionInput {
     pub target: Target,
     #[serde(default)]
     pub no_history: bool,
+    #[serde(default)]
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,6 +170,21 @@ pub const SECRET_PREFIX: &str = "session:";
 /// The session id inside a [`secret_id`], if it is one.
 pub fn session_of_secret(secret: &str) -> Option<&str> {
     secret.strip_prefix(SECRET_PREFIX)?.split(':').next()
+}
+
+/// A terminal color: `#rrggbb`, or none.
+fn check_color(color: Option<&str>) -> Result<Option<String>, StoreError> {
+    match color {
+        None | Some("") => Ok(None),
+        Some(c)
+            if c.len() == 7
+                && c.starts_with('#')
+                && c[1..].bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
+            Ok(Some(c.to_ascii_lowercase()))
+        }
+        Some(_) => Err(StoreError::Invalid("color")),
+    }
 }
 
 fn new_id() -> Result<String, StoreError> {
@@ -336,6 +356,7 @@ impl SessionStore {
 
     pub fn upsert(&self, input: &SessionInput) -> Result<SavedSession, StoreError> {
         let (name, folder, tags, target) = validate(input)?;
+        let color = check_color(input.color.as_deref())?;
         self.change(|file| match &input.id {
             Some(id) => {
                 let s = file
@@ -348,6 +369,7 @@ impl SessionStore {
                 s.tags = tags;
                 s.target = target;
                 s.no_history = input.no_history;
+                s.color = color;
                 Ok(s.clone())
             }
             None => {
@@ -362,6 +384,7 @@ impl SessionStore {
                     target,
                     last_used: None,
                     no_history: input.no_history,
+                    color: color.clone(),
                 };
                 file.sessions.push(s.clone());
                 Ok(s)
@@ -379,7 +402,9 @@ impl SessionStore {
         self.change(|file| {
             let mut added = Vec::new();
             for input in inputs {
-                let Ok((name, folder, tags, target)) = validate(input) else {
+                let (Ok((name, folder, tags, target)), Ok(color)) =
+                    (validate(input), check_color(input.color.as_deref()))
+                else {
                     added.push(None);
                     continue;
                 };
@@ -402,6 +427,7 @@ impl SessionStore {
                     target,
                     last_used: None,
                     no_history: input.no_history,
+                    color: color.clone(),
                 };
                 file.sessions.push(s.clone());
                 added.push(Some(s));
@@ -511,6 +537,17 @@ mod tests {
         }
     }
 
+    #[test]
+    fn colors_are_hex_or_nothing() {
+        assert_eq!(
+            check_color(Some("#1E293B")).unwrap().as_deref(),
+            Some("#1e293b")
+        );
+        assert_eq!(check_color(Some("")).unwrap(), None);
+        assert!(check_color(Some("red")).is_err());
+        assert!(check_color(Some("#12345g")).is_err());
+    }
+
     fn input(name: &str, folder: &str, target: Target) -> SessionInput {
         SessionInput {
             id: None,
@@ -519,6 +556,7 @@ mod tests {
             tags: vec!["prod".into(), "prod".into(), " db ".into()],
             target,
             no_history: false,
+            color: None,
         }
     }
 

@@ -605,16 +605,19 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
       <div className="workspace-body">
         {sidebar && (
           <div className="side-slot" style={{ width: widths.sidebar }}>
-            <SessionSidebar
-              shells={shells}
-              shellLabel={shellLabel}
-              onOpen={openTarget}
-              onSshDialog={(initial) => {
-                setSshInitial(initial);
-                setSshFor(null);
-                setSshDialog(true);
-              }}
-            />
+            <div className="side-col">
+              <PanelHead title={t("sessions.title")} onClose={toggleSidebar} />
+              <SessionSidebar
+                shells={shells}
+                shellLabel={shellLabel}
+                onOpen={openTarget}
+                onSshDialog={(initial) => {
+                  setSshInitial(initial);
+                  setSshFor(null);
+                  setSshDialog(true);
+                }}
+              />
+            </div>
             <Resizer
               side="right"
               label={t("workspace.resizeSidebar")}
@@ -766,7 +769,10 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
               limits={WIDTH_LIMITS.files}
               onChange={(w) => setWidth("files", w)}
             />
-            <FilePanel paneId={activeTab?.activePane ?? null} />
+            <div className="side-col">
+              <PanelHead title={t("files.title")} onClose={toggleFiles} />
+              <FilePanel paneId={activeTab?.activePane ?? null} />
+            </div>
           </div>
         )}
       </div>
@@ -954,5 +960,24 @@ function Resizer({
         handle.addEventListener("pointercancel", up);
       }}
     />
+  );
+}
+
+/** Title row of a side panel with its close button. */
+function PanelHead({ title, onClose }: { title: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="panel-head">
+      <span>{title}</span>
+      <button
+        type="button"
+        className="panel-close"
+        aria-label={t("panel.close")}
+        title={t("panel.close")}
+        onClick={onClose}
+      >
+        ×
+      </button>
+    </div>
   );
 }

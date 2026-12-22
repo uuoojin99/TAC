@@ -94,6 +94,7 @@ mod tests {
                 },
                 last_used: None,
                 no_history: false,
+                color: None,
             }],
             secrets: vec![BackupSecret {
                 session: "abc".into(),
