@@ -14,8 +14,11 @@ use tauri::{AppHandle, Manager, State};
 use tokio::sync::oneshot;
 use zeroize::Zeroizing;
 
+use super::sessions::SharedStore;
 use super::terminal::{validate_size, ChannelSink};
+use super::vault::SharedVault;
 use crate::error::{AppError, ErrorCode};
+use crate::session::store::{secret_id, Target};
 use crate::session::{SessionEvent, SessionManager};
 use crate::transport::ssh::{
     self, PromptAnswer, Prompter, SshAuth, SshError, SshPrompt, SshTarget,
@@ -75,6 +78,35 @@ impl Prompter for ChannelPrompter {
     }
 }
 
+/// Answers the first password, passphrase or one-field keyboard-interactive
+/// question with the session's saved secret; anything after that (a retry,
+/// a host key question) goes to the user.
+struct SavedSecretPrompter {
+    inner: ChannelPrompter,
+    secret: Mutex<Option<Zeroizing<String>>>,
+}
+
+#[async_trait]
+impl Prompter for SavedSecretPrompter {
+    async fn ask(&self, prompt: SshPrompt) -> Option<PromptAnswer> {
+        let fits = match &prompt {
+            SshPrompt::Password { retry, .. } | SshPrompt::Passphrase { retry, .. } => !retry,
+            SshPrompt::KeyboardInteractive { fields, .. } => fields.len() == 1 && !fields[0].echo,
+            SshPrompt::HostKeyUnknown { .. } => false,
+        };
+        if fits {
+            let saved = self.secret.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let Some(value) = saved {
+                return Some(PromptAnswer {
+                    accept: true,
+                    values: vec![value],
+                });
+            }
+        }
+        self.inner.ask(prompt).await
+    }
+}
+
 impl PromptBroker {
     fn prompter(&self, channel: Channel<PromptRequest>) -> ChannelPrompter {
         // Ids only need to be unique while pending; share one counter.
@@ -98,7 +130,7 @@ impl PromptBroker {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AuthInput {
     Password,
@@ -149,6 +181,9 @@ pub async fn ssh_open(
     app: AppHandle,
     sessions: State<'_, SessionManager>,
     prompts: State<'_, PromptBroker>,
+    store: State<'_, SharedStore>,
+    vault: State<'_, SharedVault>,
+    session_id: Option<String>,
     host: String,
     port: u16,
     user: String,
@@ -160,13 +195,29 @@ pub async fn ssh_open(
     on_prompt: Channel<PromptRequest>,
 ) -> Result<u32, AppError> {
     let size = validate_size(cols, rows)?;
-    let target = validate_target(&host, port, &user, auth)?;
+    let target = validate_target(&host, port, &user, auth.clone())?;
+    // A saved session must exist; its saved secret is used if the vault is open.
+    let saved_secret = match &session_id {
+        Some(id) => {
+            store
+                .get(id)
+                .ok_or_else(|| AppError::new(ErrorCode::NotFound))?;
+            vault.secret(&secret_id(id))
+        }
+        None => None,
+    };
     let known_hosts = app
         .path()
         .app_data_dir()
         .map_err(|e| AppError::with_detail(ErrorCode::KnownHostsFailed, e.to_string()))?
         .join("known_hosts");
-    let prompter = Arc::new(prompts.prompter(on_prompt));
+    let prompter: Arc<dyn Prompter> = match saved_secret {
+        Some(secret) => Arc::new(SavedSecretPrompter {
+            inner: prompts.prompter(on_prompt),
+            secret: Mutex::new(Some(secret)),
+        }),
+        None => Arc::new(prompts.prompter(on_prompt)),
+    };
     tracing::info!(host = %target.host(), port = target.port(), "ssh connecting");
     let handle = ssh::connect(&target, size, &known_hosts, prompter)
         .await
@@ -182,6 +233,17 @@ pub async fn ssh_open(
         },
     )?;
     tracing::info!(session = id, host = %target.host(), "ssh session opened");
+    // Remember where we went: saved sessions get a "last used" time, quick
+    // connections go to the recent list. Failing to record this is harmless.
+    let _ = match &session_id {
+        Some(saved) => store.touch(saved),
+        None => store.add_recent(&Target::Ssh {
+            host,
+            port,
+            user,
+            auth,
+        }),
+    };
     Ok(id)
 }
 

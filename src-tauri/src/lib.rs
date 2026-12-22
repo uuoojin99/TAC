@@ -1,18 +1,25 @@
 //! Application entry point shared by the desktop binary and tests.
 //!
-//! Modules: `transport` (terminal protocols), `session` (running sessions),
-//! `commands` (Tauri commands), `error` (errors sent to the frontend).
-//! `transport::ssh` and `commands::ssh` handle SSH.
-//! Still to come (see docs/ROADMAP.md): `files` (file protocols), `vault`.
+//! Modules: `transport` (terminal protocols), `session` (running and saved
+//! sessions), `vault` (encrypted secrets), `commands` (Tauri commands),
+//! `error` (errors sent to the frontend).
+//! Still to come (see docs/ROADMAP.md): `files` (file protocols).
 
 pub mod commands;
 pub mod error;
 pub mod session;
 pub mod transport;
+pub mod vault;
+
+use std::sync::Arc;
 
 use commands::ssh::{self, PromptBroker};
 use commands::terminal::{self, ShellRegistry};
+use commands::{sessions, vault as vault_cmd};
+use session::store::SessionStore;
 use session::SessionManager;
+use tauri::Manager;
+use vault::{keystore, Vault};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -22,6 +29,14 @@ pub fn run() {
         .manage(PromptBroker::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            let vault = Arc::new(Vault::open(dir.join("vault.json"), keystore::platform()));
+            app.manage(vault.clone());
+            app.manage(Arc::new(SessionStore::open(dir.join("sessions.json"))));
+            vault_cmd::spawn_auto_lock(app.handle().clone(), vault);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::system::platform_info,
             terminal::list_shells,
@@ -33,6 +48,23 @@ pub fn run() {
             ssh::ssh_open,
             ssh::ssh_prompt_answer,
             ssh::ssh_prompt_cancel,
+            vault_cmd::vault_status,
+            vault_cmd::vault_create,
+            vault_cmd::vault_unlock,
+            vault_cmd::vault_unlock_remembered,
+            vault_cmd::vault_lock,
+            vault_cmd::vault_forget,
+            vault_cmd::vault_change_password,
+            vault_cmd::vault_set_auto_lock,
+            sessions::sessions_list,
+            sessions::session_save,
+            sessions::session_delete,
+            sessions::session_rename_folder,
+            sessions::session_set_secret,
+            sessions::recent_clear,
+            sessions::sessions_import,
+            sessions::backup_export,
+            sessions::backup_import,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

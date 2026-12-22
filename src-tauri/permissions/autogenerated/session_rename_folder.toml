@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-session-rename-folder"
+description = "Enables the session_rename_folder command without any pre-configured scope."
+commands.allow = ["session_rename_folder"]
+
+[[permission]]
+identifier = "deny-session-rename-folder"
+description = "Denies the session_rename_folder command without any pre-configured scope."
+commands.deny = ["session_rename_folder"]

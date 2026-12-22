@@ -1,0 +1,533 @@
+//! Saved sessions and recent connections, in `sessions.json`.
+//!
+//! The file holds connection details only (host, port, user, key path).
+//! Passwords and passphrases are kept in the vault under [`secret_id`].
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+use crate::commands::ssh::{validate_target, AuthInput};
+use crate::vault::crypto;
+
+pub const MAX_SESSIONS: usize = 5000;
+pub const MAX_RECENT: usize = 10;
+const MAX_NAME: usize = 100;
+const MAX_FOLDER_DEPTH: usize = 8;
+const MAX_SEGMENT: usize = 64;
+const MAX_TAGS: usize = 16;
+const MAX_TAG: usize = 32;
+
+/// What a session connects to. Same shape as the frontend's `SessionTarget`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Target {
+    Local {
+        shell_id: String,
+    },
+    Ssh {
+        host: String,
+        port: u16,
+        user: String,
+        auth: AuthInput,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedSession {
+    pub id: String,
+    pub name: String,
+    /// `""` for the top level, otherwise `a/b/c`.
+    #[serde(default)]
+    pub folder: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    pub target: Target,
+    /// Milliseconds since 1970.
+    #[serde(default)]
+    pub last_used: Option<u64>,
+}
+
+/// A session as the editor sends it. No id means a new session.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionInput {
+    pub id: Option<String>,
+    pub name: String,
+    #[serde(default)]
+    pub folder: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    pub target: Target,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recent {
+    pub target: Target,
+    pub at: u64,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+struct StoreFile {
+    version: u32,
+    sessions: Vec<SavedSession>,
+    #[serde(default)]
+    recent: Vec<Recent>,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum StoreError {
+    #[error("invalid {0}")]
+    Invalid(&'static str),
+    #[error("not found")]
+    NotFound,
+    #[error("too many sessions")]
+    TooMany,
+    #[error("i/o: {0}")]
+    Io(String),
+}
+
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+/// The vault entry holding a session's password or key passphrase.
+pub fn secret_id(session_id: &str) -> String {
+    format!("session:{session_id}:secret")
+}
+
+pub const SECRET_PREFIX: &str = "session:";
+
+/// The session id inside a [`secret_id`], if it is one.
+pub fn session_of_secret(secret: &str) -> Option<&str> {
+    secret.strip_prefix(SECRET_PREFIX)?.split(':').next()
+}
+
+fn new_id() -> Result<String, StoreError> {
+    let bytes = crypto::random::<9>().map_err(|e| StoreError::Io(e.to_string()))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+fn clean_text(s: &str, max: usize) -> Option<String> {
+    let s = s.trim();
+    (!s.is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control))
+        .then(|| s.to_owned())
+}
+
+/// Normalizes `a / b/` to `a/b`. Empty segments are dropped.
+pub fn clean_folder(folder: &str) -> Result<String, StoreError> {
+    let parts: Vec<String> = folder
+        .split('/')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| clean_text(p, MAX_SEGMENT).ok_or(StoreError::Invalid("folder")))
+        .collect::<Result<_, _>>()?;
+    if parts.len() > MAX_FOLDER_DEPTH {
+        return Err(StoreError::Invalid("folder"));
+    }
+    Ok(parts.join("/"))
+}
+
+pub fn validate_target_input(target: &Target) -> Result<Target, StoreError> {
+    match target {
+        Target::Local { shell_id } => {
+            let ok = !shell_id.is_empty()
+                && shell_id.len() <= 128
+                && shell_id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'));
+            ok.then(|| target.clone())
+                .ok_or(StoreError::Invalid("shell"))
+        }
+        Target::Ssh {
+            host,
+            port,
+            user,
+            auth,
+        } => {
+            validate_target(host, *port, user, auth.clone())
+                .map_err(|_| StoreError::Invalid("target"))?;
+            Ok(Target::Ssh {
+                host: host.trim().to_owned(),
+                port: *port,
+                user: user.clone(),
+                auth: auth.clone(),
+            })
+        }
+    }
+}
+
+fn validate(input: &SessionInput) -> Result<(String, String, Vec<String>, Target), StoreError> {
+    let name = clean_text(&input.name, MAX_NAME).ok_or(StoreError::Invalid("name"))?;
+    let folder = clean_folder(&input.folder)?;
+    if input.tags.len() > MAX_TAGS {
+        return Err(StoreError::Invalid("tags"));
+    }
+    let mut tags: Vec<String> = Vec::new();
+    for t in &input.tags {
+        let t = clean_text(t, MAX_TAG).ok_or(StoreError::Invalid("tags"))?;
+        if !tags.contains(&t) {
+            tags.push(t);
+        }
+    }
+    let target = validate_target_input(&input.target)?;
+    Ok((name, folder, tags, target))
+}
+
+pub struct SessionStore {
+    path: PathBuf,
+    file: Mutex<StoreFile>,
+}
+
+impl SessionStore {
+    pub fn open(path: PathBuf) -> Self {
+        let file = match fs::read_to_string(&path) {
+            Ok(text) => match serde_json::from_str::<StoreFile>(&text) {
+                Ok(f) => f,
+                Err(e) => {
+                    // Keep the unreadable file for the user to recover.
+                    tracing::error!(error = %e, "sessions file could not be read");
+                    let _ = fs::copy(&path, path.with_extension("json.bad"));
+                    StoreFile::default()
+                }
+            },
+            Err(_) => StoreFile::default(),
+        };
+        Self {
+            path,
+            file: Mutex::new(file),
+        }
+    }
+
+    fn guard(&self) -> std::sync::MutexGuard<'_, StoreFile> {
+        self.file.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn save(path: &Path, file: &StoreFile) -> Result<(), StoreError> {
+        let io = |e: std::io::Error| StoreError::Io(e.to_string());
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).map_err(io)?;
+        }
+        let mut file = file.clone();
+        file.version = 1;
+        let text =
+            serde_json::to_string_pretty(&file).map_err(|e| StoreError::Io(e.to_string()))?;
+        let tmp = path.with_extension("tmp");
+        fs::write(&tmp, text).map_err(io)?;
+        fs::rename(&tmp, path).map_err(io)
+    }
+
+    fn change<T>(
+        &self,
+        f: impl FnOnce(&mut StoreFile) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let mut guard = self.guard();
+        let mut next = guard.clone();
+        let out = f(&mut next)?;
+        Self::save(&self.path, &next)?;
+        *guard = next;
+        Ok(out)
+    }
+
+    pub fn sessions(&self) -> Vec<SavedSession> {
+        self.guard().sessions.clone()
+    }
+
+    pub fn recent(&self) -> Vec<Recent> {
+        self.guard().recent.clone()
+    }
+
+    pub fn get(&self, id: &str) -> Option<SavedSession> {
+        self.guard().sessions.iter().find(|s| s.id == id).cloned()
+    }
+
+    pub fn upsert(&self, input: &SessionInput) -> Result<SavedSession, StoreError> {
+        let (name, folder, tags, target) = validate(input)?;
+        self.change(|file| match &input.id {
+            Some(id) => {
+                let s = file
+                    .sessions
+                    .iter_mut()
+                    .find(|s| &s.id == id)
+                    .ok_or(StoreError::NotFound)?;
+                s.name = name;
+                s.folder = folder;
+                s.tags = tags;
+                s.target = target;
+                Ok(s.clone())
+            }
+            None => {
+                if file.sessions.len() >= MAX_SESSIONS {
+                    return Err(StoreError::TooMany);
+                }
+                let s = SavedSession {
+                    id: new_id()?,
+                    name,
+                    folder,
+                    tags,
+                    target,
+                    last_used: None,
+                };
+                file.sessions.push(s.clone());
+                Ok(s)
+            }
+        })
+    }
+
+    /// Adds many sessions at once (import), skipping ones that already exist
+    /// with the same name, folder and target. Returns, for each input, the
+    /// session added for it.
+    pub fn add_many(
+        &self,
+        inputs: &[SessionInput],
+    ) -> Result<Vec<Option<SavedSession>>, StoreError> {
+        self.change(|file| {
+            let mut added = Vec::new();
+            for input in inputs {
+                let Ok((name, folder, tags, target)) = validate(input) else {
+                    added.push(None);
+                    continue;
+                };
+                let exists = file
+                    .sessions
+                    .iter()
+                    .any(|s| s.name == name && s.folder == folder && s.target == target);
+                if exists {
+                    added.push(None);
+                    continue;
+                }
+                if file.sessions.len() >= MAX_SESSIONS {
+                    return Err(StoreError::TooMany);
+                }
+                let s = SavedSession {
+                    id: new_id()?,
+                    name,
+                    folder,
+                    tags,
+                    target,
+                    last_used: None,
+                };
+                file.sessions.push(s.clone());
+                added.push(Some(s));
+            }
+            Ok(added)
+        })
+    }
+
+    pub fn delete(&self, id: &str) -> Result<(), StoreError> {
+        if !valid_id(id) {
+            return Err(StoreError::Invalid("id"));
+        }
+        self.change(|file| {
+            let before = file.sessions.len();
+            file.sessions.retain(|s| s.id != id);
+            if file.sessions.len() == before {
+                return Err(StoreError::NotFound);
+            }
+            Ok(())
+        })
+    }
+
+    /// Renames a folder and everything under it. Returns how many moved.
+    pub fn rename_folder(&self, from: &str, to: &str) -> Result<usize, StoreError> {
+        let from = clean_folder(from)?;
+        let to = clean_folder(to)?;
+        if from.is_empty() {
+            return Err(StoreError::Invalid("folder"));
+        }
+        self.change(|file| {
+            let mut n = 0;
+            for s in &mut file.sessions {
+                let rest = if s.folder == from {
+                    Some("")
+                } else {
+                    s.folder.strip_prefix(&format!("{from}/"))
+                };
+                if let Some(rest) = rest {
+                    let joined = [to.as_str(), rest]
+                        .iter()
+                        .filter(|p| !p.is_empty())
+                        .copied()
+                        .collect::<Vec<_>>()
+                        .join("/");
+                    s.folder = clean_folder(&joined)?;
+                    n += 1;
+                }
+            }
+            Ok(n)
+        })
+    }
+
+    pub fn touch(&self, id: &str) -> Result<(), StoreError> {
+        self.change(|file| {
+            let s = file
+                .sessions
+                .iter_mut()
+                .find(|s| s.id == id)
+                .ok_or(StoreError::NotFound)?;
+            s.last_used = Some(now_ms());
+            Ok(())
+        })
+    }
+
+    /// Remembers a quick connection. The newest comes first; duplicates move up.
+    pub fn add_recent(&self, target: &Target) -> Result<(), StoreError> {
+        let target = validate_target_input(target)?;
+        self.change(|file| {
+            file.recent.retain(|r| r.target != target);
+            file.recent.insert(
+                0,
+                Recent {
+                    target,
+                    at: now_ms(),
+                },
+            );
+            file.recent.truncate(MAX_RECENT);
+            Ok(())
+        })
+    }
+
+    pub fn clear_recent(&self) -> Result<(), StoreError> {
+        self.change(|file| {
+            file.recent.clear();
+            Ok(())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("tac-store-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        dir.join("sessions.json")
+    }
+
+    fn ssh(host: &str) -> Target {
+        Target::Ssh {
+            host: host.into(),
+            port: 22,
+            user: "root".into(),
+            auth: AuthInput::Password,
+        }
+    }
+
+    fn input(name: &str, folder: &str, target: Target) -> SessionInput {
+        SessionInput {
+            id: None,
+            name: name.into(),
+            folder: folder.into(),
+            tags: vec!["prod".into(), "prod".into(), " db ".into()],
+            target,
+        }
+    }
+
+    #[test]
+    fn sessions_survive_a_restart() {
+        let path = temp("restart");
+        let store = SessionStore::open(path.clone());
+        let a = store
+            .upsert(&input(" web ", " servers / eu /", ssh("web.example")))
+            .unwrap();
+        assert_eq!(a.name, "web");
+        assert_eq!(a.folder, "servers/eu");
+        assert_eq!(a.tags, vec!["prod", "db"]);
+        store.touch(&a.id).unwrap();
+        store.add_recent(&ssh("10.0.0.1")).unwrap();
+
+        let again = SessionStore::open(path);
+        let s = again.get(&a.id).unwrap();
+        assert!(s.last_used.is_some());
+        assert_eq!(again.recent()[0].target, ssh("10.0.0.1"));
+    }
+
+    #[test]
+    fn rejects_bad_input() {
+        let store = SessionStore::open(temp("bad"));
+        assert_eq!(
+            store.upsert(&input("", "", ssh("h"))).unwrap_err(),
+            StoreError::Invalid("name")
+        );
+        assert_eq!(
+            store.upsert(&input("x", "", ssh("bad host"))).unwrap_err(),
+            StoreError::Invalid("target")
+        );
+        let deep = ["a"; 9].join("/");
+        assert!(store.upsert(&input("x", &deep, ssh("h"))).is_err());
+        let mut edit = input("x", "", ssh("h"));
+        edit.id = Some("nope".into());
+        assert_eq!(store.upsert(&edit).unwrap_err(), StoreError::NotFound);
+    }
+
+    #[test]
+    fn folders_rename_with_children_and_recent_dedupes() {
+        let store = SessionStore::open(temp("folders"));
+        store.upsert(&input("a", "lab", ssh("a"))).unwrap();
+        store.upsert(&input("b", "lab/vm", ssh("b"))).unwrap();
+        store.upsert(&input("c", "labs", ssh("c"))).unwrap();
+        assert_eq!(store.rename_folder("lab", "home/lab").unwrap(), 2);
+        let mut folders: Vec<_> = store.sessions().into_iter().map(|s| s.folder).collect();
+        folders.sort();
+        assert_eq!(folders, vec!["home/lab", "home/lab/vm", "labs"]);
+
+        for i in 0..12 {
+            store.add_recent(&ssh(&format!("h{i}"))).unwrap();
+        }
+        store.add_recent(&ssh("h5")).unwrap();
+        let recent = store.recent();
+        assert_eq!(recent.len(), MAX_RECENT);
+        assert_eq!(recent[0].target, ssh("h5"));
+        assert_eq!(recent.iter().filter(|r| r.target == ssh("h5")).count(), 1);
+    }
+
+    #[test]
+    fn import_skips_duplicates_and_delete_works() {
+        let store = SessionStore::open(temp("import"));
+        let batch = vec![
+            input("a", "", ssh("a")),
+            input("a", "", ssh("a")),
+            input("", "", ssh("x")),
+        ];
+        let count = |v: Vec<Option<SavedSession>>| v.into_iter().flatten().count();
+        assert_eq!(count(store.add_many(&batch).unwrap()), 1);
+        assert_eq!(count(store.add_many(&batch).unwrap()), 0);
+        let id = store.sessions()[0].id.clone();
+        assert_eq!(session_of_secret(&secret_id(&id)), Some(id.as_str()));
+        store.delete(&id).unwrap();
+        assert!(store.sessions().is_empty());
+        assert_eq!(store.delete(&id).unwrap_err(), StoreError::NotFound);
+    }
+
+    #[test]
+    fn target_matches_frontend_shape() {
+        let t: Target = serde_json::from_str(r#"{"kind":"local","shellId":"pwsh"}"#).unwrap();
+        assert_eq!(
+            t,
+            Target::Local {
+                shell_id: "pwsh".into()
+            }
+        );
+        let json = serde_json::to_string(&ssh("h")).unwrap();
+        assert_eq!(
+            json,
+            r#"{"kind":"ssh","host":"h","port":22,"user":"root","auth":{"kind":"password"}}"#
+        );
+    }
+}

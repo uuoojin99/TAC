@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-unlock-remembered"
+description = "Enables the vault_unlock_remembered command without any pre-configured scope."
+commands.allow = ["vault_unlock_remembered"]
+
+[[permission]]
+identifier = "deny-vault-unlock-remembered"
+description = "Denies the vault_unlock_remembered command without any pre-configured scope."
+commands.deny = ["vault_unlock_remembered"]

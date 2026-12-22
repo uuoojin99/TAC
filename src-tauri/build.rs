@@ -11,6 +11,23 @@ const COMMANDS: &[&str] = &[
     "ssh_open",
     "ssh_prompt_answer",
     "ssh_prompt_cancel",
+    "vault_status",
+    "vault_create",
+    "vault_unlock",
+    "vault_unlock_remembered",
+    "vault_lock",
+    "vault_forget",
+    "vault_change_password",
+    "vault_set_auto_lock",
+    "sessions_list",
+    "session_save",
+    "session_delete",
+    "session_rename_folder",
+    "session_set_secret",
+    "recent_clear",
+    "sessions_import",
+    "backup_export",
+    "backup_import",
 ];
 
 fn main() {

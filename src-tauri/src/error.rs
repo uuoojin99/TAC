@@ -27,6 +27,15 @@ pub enum ErrorCode {
     KeyFailed,
     Cancelled,
     ProtocolError,
+    NotFound,
+    VaultMissing,
+    VaultExists,
+    VaultLocked,
+    WrongPassword,
+    WeakPassword,
+    VaultCorrupt,
+    StoreFailed,
+    ImportFailed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

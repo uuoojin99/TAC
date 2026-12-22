@@ -1,6 +1,9 @@
-//! Sessions: the running terminal sessions now; saved sessions in stage 5.
+//! Sessions: running terminal sessions (`manager`, `flow`) and saved
+//! sessions (`store`, `import`).
 
 pub mod flow;
+pub mod import;
 pub mod manager;
+pub mod store;
 
 pub use manager::{SessionEvent, SessionManager, SessionSink};

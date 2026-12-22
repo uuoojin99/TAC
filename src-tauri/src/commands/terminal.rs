@@ -101,10 +101,13 @@ pub async fn terminal_open(
 #[tauri::command]
 pub async fn terminal_write(
     sessions: State<'_, SessionManager>,
+    vault: State<'_, super::vault::SharedVault>,
     session_id: u32,
     data: Vec<u8>,
 ) -> Result<(), AppError> {
     validate_write(&data)?;
+    // Typing counts as activity for the vault's automatic lock.
+    vault.note_activity();
     // Input is never logged: it may contain passwords typed at a prompt.
     sessions.transport(session_id)?.write(data).await?;
     Ok(())
