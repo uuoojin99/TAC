@@ -45,10 +45,10 @@
 
 ## 4. 테스트 배포 파이프라인
 
-- [ ] `v*` 태그 push 시 NSIS·MSI 빌드 후 GitHub Releases pre-release 업로드
-- [ ] 앱 버전과 태그 연동
-- [ ] "새 버전 확인" (GitHub Releases API 조회, 알림만)
-- [ ] README 테스터용 설치 안내 (SmartScreen 경고 대처 포함)
+- [x] `v*` 태그 push 시 NSIS·MSI 빌드 후 GitHub Releases pre-release 업로드
+- [x] 앱 버전과 태그 연동
+- [x] "새 버전 확인" (GitHub Releases API 조회, 알림만)
+- [x] README 테스터용 설치 안내 (SmartScreen 경고 대처 포함)
 - [ ] **완료 조건:** 태그 push로 Releases에 설치 파일이 올라가고, 깨끗한 윈도우에 설치·실행된다.
 
 ## 5. 암호화 저장소와 세션 관리

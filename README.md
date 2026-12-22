@@ -4,6 +4,35 @@ SSH, 로컬 셸(PowerShell·cmd·WSL), Telnet, 시리얼 터미널과 SFTP·SCP�
 
 > 개발 초기 단계입니다. 진행 상황은 [docs/ROADMAP.md](docs/ROADMAP.md)를 보세요.
 
+## 테스터용 설치
+
+1. [Releases](https://github.com/uuoojin99/TAC/releases)에서 가장 위에 있는 버전을 엽니다. 테스트 빌드는 "Pre-release"로 표시됩니다.
+2. **Assets**에서 설치 파일을 하나 받습니다.
+   - `TAC_<버전>_x64-setup.exe`: 일반 설치 파일(추천). 관리자 권한 없이 내 계정에만 설치됩니다.
+   - `TAC_<버전>_x64_en-US.msi`: 회사 PC 배포처럼 MSI가 필요할 때 씁니다.
+3. 받은 파일을 실행합니다.
+
+### "Windows의 PC 보호" 경고가 뜰 때
+
+테스트 빌드는 아직 코드 서명이 되어 있지 않아서 Microsoft Defender SmartScreen이 경고를 띄웁니다.
+
+1. 경고 창에서 **추가 정보**를 누릅니다.
+2. 게시자가 "알 수 없는 게시자"로 나오고, 앱 이름이 받은 파일 이름과 같은지 확인합니다.
+3. **실행**을 누릅니다.
+
+브라우저가 다운로드를 막으면 다운로드 목록에서 **유지**(Edge) 또는 **위험한 파일 다운로드**(Chrome)를 고릅니다. 이 경고는 정식 배포 때 코드 서명을 하면 사라집니다.
+
+받은 파일이 진짜인지 확인하려면 PowerShell에서 해시를 구해 Releases 페이지에 적힌 값과 비교하세요.
+
+```powershell
+Get-FileHash .\TAC_0.1.0_x64-setup.exe -Algorithm SHA256
+```
+
+### 업데이트와 삭제
+
+- 앱은 켤 때 하루 한 번 새 버전이 있는지 확인하고 알려 줍니다(설정에서 끌 수 있음). 자동으로 설치하지는 않습니다. 새 설치 파일을 받아 실행하면 덮어써서 업데이트됩니다.
+- 삭제는 `설정 → 앱 → 설치된 앱`에서 TAC를 제거합니다.
+
 ## 개발 환경 준비
 
 윈도우 10/11 x64 기준입니다. 관리자 PowerShell에서 설치합니다. Build Tools를 Rust보다 먼저 설치하세요.
@@ -68,3 +97,16 @@ npm run tauri build
 ```
 
 설치 파일(NSIS, MSI)은 `src-tauri/target/release/bundle/` 아래에 생깁니다.
+
+## 테스트 릴리스 만들기
+
+버전은 `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`에 있습니다. 스크립트로 한 번에 바꿉니다.
+
+```powershell
+npm run version:set 0.2.0
+git commit -am "chore: release 0.2.0"
+git tag v0.2.0
+git push origin main v0.2.0
+```
+
+태그가 push되면 GitHub Actions(`release.yml`)가 태그와 앱 버전이 같은지 확인하고, 테스트를 돌린 뒤 설치 파일을 빌드해 Releases에 pre-release로 올립니다. 버전이 다르면 빌드가 실패합니다. CI는 `npm run version:check`로 다섯 파일의 버전이 같은지도 검사합니다.
