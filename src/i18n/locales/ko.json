@@ -167,5 +167,17 @@
       "retry": "맞지 않습니다. 다시 입력해 주세요.",
       "submit": "확인"
     }
+  },
+  "updates": {
+    "title": "업데이트",
+    "current": "현재 버전 {{version}}",
+    "autoCheck": "앱을 켤 때 새 버전 확인 (하루 한 번)",
+    "checkNow": "지금 확인",
+    "checking": "확인하는 중…",
+    "available": "새 버전 {{version}}이(가) 있습니다.",
+    "open": "내려받기 페이지 열기",
+    "dismiss": "이 버전 알림 끄기",
+    "upToDate": "최신 버전입니다.",
+    "failed": "확인하지 못했습니다. 인터넷 연결을 확인해 주세요."
   }
 }

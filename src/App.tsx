@@ -5,6 +5,7 @@ import { LanguageSelect } from "./features/settings/LanguageSelect";
 import { terminalApi, type ShellInfo } from "./features/terminal/api";
 import { describeError } from "./features/terminal/errors";
 import { TerminalSettingsForm } from "./features/terminal/TerminalSettingsForm";
+import { UpdateNotice, UpdateSettings } from "./features/updates/UpdateUI";
 import { Workspace } from "./features/workspace/Workspace";
 import "./App.css";
 
@@ -78,6 +79,7 @@ export function App() {
   return (
     <div className="app">
       <h1 className="visually-hidden">{t("app.welcome")}</h1>
+      <UpdateNotice />
       <div className="app-body">
         <main className="app-main">
           {shells.state === "ready" && defaultShell ? (
@@ -125,6 +127,8 @@ export function App() {
             <TerminalSettingsForm />
             <h3>{t("keybindings.title")}</h3>
             <KeybindingSettings />
+            <h3>{t("updates.title")}</h3>
+            <UpdateSettings />
           </aside>
         )}
       </div>

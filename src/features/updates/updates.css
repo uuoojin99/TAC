@@ -1,0 +1,41 @@
+.update-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: #e0f2fe;
+  color: #0c4a6e;
+  border-bottom: 1px solid #7dd3fc;
+  font-size: 13px;
+}
+
+.update-notice span {
+  flex: 1;
+}
+
+.update-notice button {
+  padding: 2px 10px;
+  font: inherit;
+}
+
+.update-version,
+.update-result {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.field-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.link-button {
+  padding: 0;
+  font: inherit;
+  color: #0284c7;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}

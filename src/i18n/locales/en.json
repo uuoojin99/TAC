@@ -167,5 +167,17 @@
       "retry": "That was not accepted. Please try again.",
       "submit": "OK"
     }
+  },
+  "updates": {
+    "title": "Updates",
+    "current": "Current version {{version}}",
+    "autoCheck": "Check for a new version at startup (once a day)",
+    "checkNow": "Check now",
+    "checking": "Checking…",
+    "available": "Version {{version}} is available.",
+    "open": "Open download page",
+    "dismiss": "Don't remind me about this version",
+    "upToDate": "You have the latest version.",
+    "failed": "Could not check. Check your internet connection."
   }
 }

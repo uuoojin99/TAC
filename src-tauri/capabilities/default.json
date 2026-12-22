@@ -16,6 +16,10 @@
     "allow-ssh-open",
     "allow-ssh-prompt-answer",
     "allow-ssh-prompt-cancel",
-    "dialog:allow-open"
+    "dialog:allow-open",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://github.com/uuoojin99/TAC/releases/*" }]
+    }
   ]
 }
