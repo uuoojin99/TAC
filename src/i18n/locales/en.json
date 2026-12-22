@@ -200,7 +200,9 @@
       "password": "Password for {{user}}@{{host}}",
       "passphrase": "Passphrase for {{path}}",
       "retry": "That was not accepted. Please try again.",
-      "submit": "OK"
+      "submit": "OK",
+      "save": "Save the password for this session (don't ask again)",
+      "savePassphrase": "Save the passphrase for this session (don't ask again)"
     }
   },
   "updates": {
@@ -216,37 +218,17 @@
     "failed": "Could not check. Check your internet connection."
   },
   "vault": {
-    "title": "Security (encrypted store)",
-    "createTitle": "Create a master password",
-    "unlockTitle": "Unlock the store",
-    "createIntro": "Create a master password to save session passwords encrypted. If you forget it, saved passwords cannot be recovered.",
-    "unlockIntro": "Unlock the store with your master password to use saved passwords.",
     "password": "Master password",
-    "confirm": "Confirm password",
-    "remember": "Remember on this PC",
-    "rememberHint": "Keeps the key in Windows Credential Manager so the store opens automatically. Turn it off on a shared PC.",
-    "create": "Create",
     "unlock": "Unlock",
     "working": "Working…",
     "tooShort": "Use at least {{count}} characters.",
     "mismatch": "The passwords do not match.",
-    "isUnlocked": "The store is unlocked.",
-    "lock": "Lock now",
-    "rememberedOn": "Remembered on this PC: it unlocks when the app starts.",
-    "rememberedOff": "The app asks for the master password each time it starts.",
-    "forget": "Forget",
-    "autoLock": "Lock automatically",
-    "autoLockNever": "Never",
-    "autoLockMinutes": "After {{count}} minutes without use",
-    "change": "Change master password",
-    "oldPassword": "Current password",
-    "newPassword": "New password",
-    "changeButton": "Change",
-    "changed": "Password changed.",
-    "lockedShort": "Locked",
-    "unlockedShort": "Unlocked",
-    "lockHint": "The store is unlocked. Click to lock it.",
-    "unlockHint": "The store is locked. Click to unlock it."
+    "title": "Saved passwords",
+    "kept": "Saved passwords and passphrases are encrypted and kept on this PC only. Windows Credential Manager guards the key so only this Windows account can open it. Use a backup to move them to another PC.",
+    "legacyIntro": "There is a store made with a master password by an older version. Type that password once; after that it opens without asking.",
+    "createFailed": "Could not create the password store. Check that Windows Credential Manager works, then try again.",
+    "retry": "Try again",
+    "unlockTitle": "Open the older store"
   },
   "sessions": {
     "title": "Sessions",
@@ -288,20 +270,20 @@
     "protocol": "Type",
     "localShell": "Local shell",
     "shell": "Shell",
-    "more": "More options (folder, tags, saved password, jump hosts, forwarding)",
+    "more": "More options (folder, tags, jump hosts, forwarding)",
     "folder": "Folder",
     "folderPlaceholder": "e.g. Work/Production",
     "tags": "Tags",
     "tagsPlaceholder": "Comma separated, e.g. prod, db",
     "savePassword": "Save password (encrypted)",
     "savePassphrase": "Save key passphrase (encrypted)",
-    "secretPlaceholder": "Leave empty to be asked when connecting",
+    "secretPlaceholder": "Type the password (stored encrypted)",
     "secretSaved": "Saved (type a new one to change it)",
-    "clearSecret": "Delete the saved value",
     "secretLocked": "Unlock the encrypted store to save a password.",
     "save": "Save",
     "saveAndConnect": "Save and connect",
-    "connectOnly": "Connect without saving"
+    "connectOnly": "Connect without saving",
+    "savePasswordHint": "Once saved, opening this session connects without asking. Leave it empty to be asked on the first connection, where you can save it."
   },
   "backup": {
     "title": "Import and backup",
@@ -607,7 +589,25 @@
     "resizeFiles": "File panel width",
     "detach": "Move to a new tab",
     "closePane": "Close this pane",
-    "paneHeaderHint": "Drop it on the tab bar to move it to a new tab.",
-    "dropOnTabs": "drop on the tab bar for a new tab"
+    "paneHeaderHint": "Drag it to an edge of the screen to move it there, or onto the tab bar for a new tab.",
+    "dropOnTabs": "drop at an edge to move it there, on the tab bar for a new tab"
+  },
+  "appearance": {
+    "title": "Appearance",
+    "mode": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "accent": "Accent color",
+    "toLight": "Switch to light mode",
+    "toDark": "Switch to dark mode",
+    "colors": {
+      "blue": "Blue",
+      "teal": "Teal",
+      "green": "Green",
+      "purple": "Purple",
+      "orange": "Orange",
+      "pink": "Pink",
+      "slate": "Grey"
+    }
   }
 }

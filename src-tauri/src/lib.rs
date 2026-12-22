@@ -92,6 +92,7 @@ pub fn run() {
             commands::line::serial_list_ports,
             commands::line::serial_open,
             vault_cmd::vault_status,
+            vault_cmd::vault_open_auto,
             vault_cmd::vault_create,
             vault_cmd::vault_unlock,
             vault_cmd::vault_unlock_remembered,

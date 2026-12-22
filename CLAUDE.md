@@ -76,9 +76,9 @@ docs/
 
 - 앱 데이터 폴더에 `vault.json`(암호화)과 `sessions.json`(평문, 비밀 없음)을 둔다. 쓰기는 임시 파일 후 rename.
 - vault 파일: Argon2id(64MiB, 3회)로 만든 키가 무작위 데이터 키를 감싸고, 데이터 키가 비밀 목록을 암호화한다. 비밀번호를 바꾸면 데이터 키만 다시 감싼다. 파일의 KDF 값은 상한을 검사한다.
-- "이 PC에서 기억하기"는 감싸는 키를 Windows 자격 증명 관리자(`TAC vault key`)에 둔다. 기본은 꺼짐.
+- 마스터 비밀번호·잠금은 없다(사용자 요청). `vault_open_auto`가 앱 시작 때 저장소를 연다: 없으면 사람이 입력하지 않는 무작위 비밀번호로 만들고 감싸는 키를 Windows 자격 증명 관리자(`TAC vault key`, DPAPI)에 둔다. 비밀은 그대로 암호화되어 이 Windows 계정에서만 열린다. 예전 버전에서 마스터 비밀번호로 만든 저장소는 그 비밀번호를 한 번만 받고(`vault_unlock` + remember) 이후 자동으로 연다. 자동 잠금은 0(꺼짐).
 - 세션 비밀은 vault의 `session:<id>:secret`. 프런트는 `secret: saved|none|unknown`만 안다. `ssh_open`에 `sessionId`를 주면 Rust가 저장된 비밀로 첫 질문에 답한다(재시도부터는 사용자에게 묻는다).
-- 자동 잠금: 20초마다 확인, 기본 15분. 터미널 입력도 사용으로 친다. 잠기면 `vault-locked` 이벤트.
+- 비밀번호 저장: 세션 편집 창의 "비밀번호 저장" 체크(새 세션은 기본 켬), 또는 연결할 때 묻는 창의 "이 세션에 비밀번호 저장"(`ssh_prompt_answer`의 `remember`). 후자는 연결이 성공한 뒤에만 vault에 넣는다(`Kept`, `save_kept`).
 - 비밀번호 입력칸은 비제어 input, 보낸 뒤 바로 비운다. 백업은 별도 비밀번호로 같은 방식 암호화(`.tacbak`).
 - 화면 방향: Xshell을 참고하되 더 간편하게(빠른 연결 한 칸, 최근 연결 자동, 고급 설정은 접어 둠).
 
@@ -108,6 +108,7 @@ docs/
 - 분할은 이진 트리(`workspace/layout.ts`), 탭 상태는 reducer(`workspace/model.ts`). "row"는 좌우, "column"은 상하.
 - 새 탭(+, Ctrl+Shift+T)과 새로 나눈 칸은 `target: null`인 새 탭 화면(`NewTabPage`)으로 시작한다. 셸·빠른 연결·최근·저장 세션·새 연결 중 고르면 `setTarget`으로 그 칸에 연다. ▾ 메뉴는 셸을 바로 연다.
 - 탭을 끌면 마우스를 따라가고, 작업 영역의 가장자리(왼쪽·오른쪽·위·아래)에 놓으면 그 탭의 칸들이 지금 탭에 붙는다(`mergeTab`, 미리 보기 표시). 나눈 상태에서는 칸마다 제목 줄(닫기, 새 탭으로 떼어 내기 `detachPane`)이 있고, 제목 줄을 탭 줄로 끌어도 떼어 낸다.
+- 화면 테마: `settings/appearance.ts`(`tac.appearance` {mode light|dark, accent}), 기본 라이트. `<html data-theme>`와 `--accent`를 바꾸고 다른 색은 CSS 변수(`--bg --panel --chrome --border --accent-soft`)로만 쓴다. 나눈 칸의 제목 줄도 탭처럼 끌어 가장자리에 놓으면 그쪽으로 옮긴다(`movePane`).
 - 설정은 팝업 창. 세션 목록·파일 패널 너비는 끌어서 바꾸고 `tac.workspace.widths`에 기억한다. Ctrl+휠은 터미널 글자 크기(모든 터미널, 설정에 저장).
 - 모든 탭의 칸을 한 층에 절대 위치로 그리고 칸 ID를 key로 쓴다. 분할해도 `TerminalView`가 다시 마운트되지 않아 셸이 유지된다. 숨은 탭은 `visibility:hidden`, 크기가 0이면 fit하지 않는다.
 - 셸이 실행 중일 때만 칸·탭·창 닫기를 확인한다. 창은 `onCloseRequested` + `destroy()`(`core:window:allow-destroy`).
@@ -133,7 +134,7 @@ docs/
 
 ## 보안 규칙 (항상)
 
-- 자격 증명 저장소: Argon2id 키 유도, XChaCha20-Poly1305 암호화. "이 PC에서 기억하기"(사용자 선택)는 유도 키를 Windows 자격 증명 관리자(DPAPI)에 보관.
+- 자격 증명 저장소: Argon2id 키 유도, XChaCha20-Poly1305 암호화. 감싸는 키는 Windows 자격 증명 관리자(DPAPI)에 보관(마스터 비밀번호 없음, 사용자 결정 2026-12-22).
 - 호스트 키: 첫 접속 시 지문 확인, 키 변경 시 연결 차단·경고. known_hosts는 앱 전용 파일, `~/.ssh/known_hosts`는 가져오기만.
 - 로그·히스토리: 비밀은 어떤 로그에도 남기지 않는다. 히스토리는 암호화 저장소에 보관, 비밀번호 프롬프트 입력은 기록하지 않음, 세션별로 기록 끄기 가능.
 - FTP(평문)·Telnet은 연결마다 비암호화 경고. FTPS 인증서 검증 기본 켬.

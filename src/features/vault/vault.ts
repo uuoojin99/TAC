@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 
 /**
  * The encrypted store's state. Passwords typed here go to Rust once and are
@@ -14,7 +13,6 @@ export interface VaultStatus {
 }
 
 export const MIN_PASSWORD_CHARS = 8;
-export const AUTO_LOCK_CHOICES = [0, 5, 15, 30, 60, 240] as const;
 
 let status: VaultStatus | null = null;
 const listeners = new Set<() => void>();
@@ -32,31 +30,24 @@ async function call(cmd: string, args?: Record<string, unknown>): Promise<VaultS
 
 export const vaultApi = {
   refresh: () => call("vault_status"),
-  create: (password: string, remember: boolean) => call("vault_create", { password, remember }),
-  unlock: (password: string, remember: boolean) => call("vault_unlock", { password, remember }),
-  lock: () => call("vault_lock"),
-  forget: () => call("vault_forget"),
-  changePassword: (old: string, next: string) => call("vault_change_password", { old, new: next }),
-  setAutoLock: (minutes: number) => call("vault_set_auto_lock", { minutes }),
-  async unlockRemembered(): Promise<boolean> {
-    const ok = await invoke<boolean>("vault_unlock_remembered");
-    await vaultApi.refresh();
-    return ok;
+  /** Opens (or creates) the store with no master password. */
+  openAuto: () => call("vault_open_auto"),
+  /** An older store made with a master password: typed once, then kept on this PC. */
+  async unlockOnce(password: string): Promise<VaultStatus> {
+    await invoke<VaultStatus>("vault_unlock", { password, remember: true });
+    return vaultApi.openAuto();
   },
 };
 
 let started = false;
-/** Loads the state once, tries the key remembered on this PC, and follows auto-lock. */
+/** Opens the store when the app starts; nobody has to type anything. */
 export function startVault(): void {
   if (started) return;
   started = true;
   void vaultApi
-    .unlockRemembered()
+    .openAuto()
     .catch(() => vaultApi.refresh())
     .catch(() => {});
-  void listen("vault-locked", () => {
-    void vaultApi.refresh().catch(() => {});
-  }).catch(() => {});
 }
 
 export function useVault(): VaultStatus | null {

@@ -160,6 +160,7 @@ pub async fn files_open_ftp(
         None => None,
     };
     let prompter = prompts.prompter(on_prompt);
+    let kept = prompter.kept();
     tracing::info!(host = %target.host, port = target.port, security = ?target.security, "ftp connecting");
     let mut retry = false;
     let mut tries = 0;
@@ -192,6 +193,9 @@ pub async fn files_open_ftp(
     let home = provider.home().await?;
     let capabilities = provider.capabilities();
     let id = files.add(Arc::new(provider));
+    if let Some(saved) = &session_id {
+        super::ssh::save_kept(store.inner(), vault.inner(), saved, &kept);
+    }
     super::line::remember(
         store.inner(),
         session_id.as_deref(),

@@ -114,42 +114,32 @@ describe("SessionEditor", () => {
 });
 
 describe("VaultForm", () => {
-  it("checks the new password, sends it once and clears the inputs", async () => {
+  it("opens an older store with its password once and clears the input", async () => {
     setVaultStatusForTest({
-      exists: false,
+      exists: true,
       unlocked: false,
       remembered: false,
-      autoLockMinutes: 15,
+      autoLockMinutes: 0,
     });
     invoke.mockImplementation(async () => ({
       exists: true,
       unlocked: true,
-      remembered: false,
-      autoLockMinutes: 15,
+      remembered: true,
+      autoLockMinutes: 0,
     }));
     const onDone = vi.fn();
     render(<VaultForm onDone={onDone} />);
-    const [pw, again] = [
-      screen.getByLabelText("Master password"),
-      screen.getByLabelText("Confirm password"),
-    ] as HTMLInputElement[];
-    await userEvent.type(pw!, "short");
-    await userEvent.type(again!, "short");
-    await userEvent.click(screen.getByRole("button", { name: "Create" }));
-    expect(screen.getByRole("alert").textContent).toMatch(/at least 8/);
-    expect(invoke).not.toHaveBeenCalled();
-
-    await userEvent.type(pw!, "correct horse");
-    await userEvent.type(again!, "correct horse");
+    const pw = screen.getByLabelText("Master password") as HTMLInputElement;
+    await userEvent.type(pw, "correct horse");
     await act(async () => {
-      await userEvent.click(screen.getByRole("button", { name: "Create" }));
+      await userEvent.click(screen.getByRole("button", { name: "Unlock" }));
     });
-    expect(invoke).toHaveBeenCalledWith("vault_create", {
+    expect(invoke).toHaveBeenCalledWith("vault_unlock", {
       password: "correct horse",
-      remember: false,
+      remember: true,
     });
-    expect(pw!.value).toBe("");
-    expect(again!.value).toBe("");
+    expect(invoke).toHaveBeenCalledWith("vault_open_auto", undefined);
+    expect(pw.value).toBe("");
     expect(onDone).toHaveBeenCalled();
   });
 });

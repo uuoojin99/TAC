@@ -278,6 +278,68 @@ impl Vault {
         Ok(())
     }
 
+    /// Opens the vault without asking anyone: the key that wraps the data key
+    /// is random and lives in this PC's credential store (DPAPI), so secrets
+    /// stay encrypted at rest and readable only by this Windows account.
+    ///
+    /// - no vault: creates one that way;
+    /// - a vault with a remembered key: unlocks it;
+    /// - an older vault whose master password is not remembered: returns
+    ///   `Ok(false)` and the user types that password once (`unlock` with
+    ///   `remember`), after which it opens by itself too.
+    ///
+    /// Automatic locking is turned off either way.
+    pub fn open_automatic(&self) -> Result<bool, VaultError> {
+        let missing = matches!(*self.lock_state(), State::Missing);
+        if missing {
+            self.create_automatic()?;
+        } else if !self.unlock_remembered()? {
+            return Ok(false);
+        }
+        let auto_lock = match &*self.lock_state() {
+            State::Unlocked { file, .. } => file.auto_lock_minutes,
+            _ => 0,
+        };
+        if auto_lock != 0 {
+            self.set_auto_lock(0)?;
+        }
+        Ok(true)
+    }
+
+    fn create_automatic(&self) -> Result<(), VaultError> {
+        let mut state = self.lock_state();
+        if !matches!(*state, State::Missing) {
+            return Err(VaultError::Exists);
+        }
+        // A long random password nobody types; its key is kept by Windows.
+        let password = Zeroizing::new(crypto::encode(&crypto::random::<32>()?));
+        let data_key = crypto::random_key()?;
+        let data = VaultData::default();
+        let (kdf, key, kek) = self.wrap(&password, &data_key)?;
+        let file = VaultFile {
+            version: 1,
+            id: crypto::encode(&crypto::random::<12>()?).replace(['+', '/', '='], ""),
+            kdf,
+            key,
+            data: Self::seal_data(&data_key, &data)?,
+            auto_lock_minutes: 0,
+        };
+        // Save the key first: a vault file without it could never be opened.
+        self.keys.save(&file.id, &kek).map_err(VaultError::Io)?;
+        if let Err(e) = self.write(&file) {
+            self.keys.remove(&file.id);
+            return Err(e);
+        }
+        *state = State::Unlocked {
+            file,
+            data_key,
+            data,
+        };
+        self.touch();
+        tracing::info!("vault created on this PC");
+        Ok(())
+    }
+
     fn unlock_with_kek(&self, file: &VaultFile, kek: &Key) -> Result<(Key, VaultData), VaultError> {
         let raw = crypto::open(kek, &file.key, AAD_KEY)?;
         let data_key: [u8; crypto::KEY_LEN] = raw
@@ -618,6 +680,43 @@ mod tests {
 
     fn secret(s: &str) -> Zeroizing<String> {
         Zeroizing::new(s.to_owned())
+    }
+
+    #[test]
+    fn opens_without_a_master_password() {
+        let path = temp_path("auto");
+        let keys = Arc::new(MemoryKeyStore::default());
+        let v = vault(&path, &keys);
+        assert!(v.open_automatic().unwrap());
+        v.set_secret("session:a:secret", SecretKind::Password, secret("hunter2"))
+            .unwrap();
+        assert!(!fs::read_to_string(&path).unwrap().contains("hunter2"));
+        assert_eq!(v.status().auto_lock_minutes, 0);
+
+        // Next start: opens by itself with the key kept on this PC.
+        let again = vault(&path, &keys);
+        assert!(again.open_automatic().unwrap());
+        assert_eq!(
+            again.secret("session:a:secret").unwrap().as_str(),
+            "hunter2"
+        );
+
+        // Without that key (another PC or account) it stays closed.
+        let elsewhere = vault(&path, &Arc::new(MemoryKeyStore::default()));
+        assert!(!elsewhere.open_automatic().unwrap());
+        assert!(elsewhere.secret("session:a:secret").is_none());
+    }
+
+    #[test]
+    fn an_older_vault_asks_for_its_password_once() {
+        let path = temp_path("legacy");
+        let keys = Arc::new(MemoryKeyStore::default());
+        vault(&path, &keys).create("correct horse", false).unwrap();
+
+        let v = vault(&path, &keys);
+        assert!(!v.open_automatic().unwrap());
+        v.unlock("correct horse", true).unwrap();
+        assert!(vault(&path, &keys).open_automatic().unwrap());
     }
 
     #[test]

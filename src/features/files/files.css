@@ -11,7 +11,7 @@
 }
 
 .file-panel.dropping {
-  outline: 3px dashed #0284c7;
+  outline: 3px dashed var(--accent);
   outline-offset: -3px;
 }
 
@@ -114,11 +114,11 @@
 }
 
 .file-list tr.selected {
-  background: color-mix(in srgb, #0284c7 22%, transparent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 .file-list tr:focus-visible {
-  outline: 2px solid #0284c7;
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 

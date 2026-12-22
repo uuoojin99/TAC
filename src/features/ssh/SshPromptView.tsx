@@ -1,12 +1,14 @@
-import { useEffect, useRef, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { SshPrompt } from "./api";
 
 interface Props {
   prompt: SshPrompt;
   /** Called once; `values` holds what was typed (secrets), in field order. */
-  onAnswer: (accept: boolean, values: string[]) => void;
+  onAnswer: (accept: boolean, values: string[], remember: boolean) => void;
   onCancel: () => void;
+  /** Offer "save the password" (a saved session whose secret can be kept). */
+  canRemember?: boolean;
 }
 
 /**
@@ -14,9 +16,10 @@ interface Props {
  * uncontrolled inputs: their text never enters React state, and the inputs
  * are cleared as soon as the answer is sent.
  */
-export function SshPromptView({ prompt, onAnswer, onCancel }: Props) {
+export function SshPromptView({ prompt, onAnswer, onCancel, canRemember }: Props) {
   const { t } = useTranslation();
   const formRef = useRef<HTMLFormElement>(null);
+  const [remember, setRemember] = useState(true);
 
   useEffect(() => {
     formRef.current?.querySelector<HTMLElement>("input, button.primary")?.focus();
@@ -24,10 +27,12 @@ export function SshPromptView({ prompt, onAnswer, onCancel }: Props) {
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const inputs = Array.from(e.currentTarget.querySelectorAll("input"));
+    const inputs = Array.from(
+      e.currentTarget.querySelectorAll<HTMLInputElement>("input:not([type=checkbox])"),
+    );
     const values = inputs.map((i) => i.value);
     inputs.forEach((i) => (i.value = ""));
-    onAnswer(true, values);
+    onAnswer(true, values, offer && remember);
   };
 
   const fields =
@@ -38,6 +43,7 @@ export function SshPromptView({ prompt, onAnswer, onCancel }: Props) {
         : prompt.type === "keyboardInteractive"
           ? prompt.fields
           : [];
+  const offer = Boolean(canRemember) && fields.length === 1 && !fields[0]!.echo;
 
   return (
     <div className="ssh-prompt-backdrop">
@@ -91,6 +97,16 @@ export function SshPromptView({ prompt, onAnswer, onCancel }: Props) {
             />
           </label>
         ))}
+        {offer && (
+          <label className="vault-check">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+            />
+            {prompt.type === "passphrase" ? t("ssh.prompt.savePassphrase") : t("ssh.prompt.save")}
+          </label>
+        )}
         <div className="dialog-buttons">
           <button type="button" onClick={onCancel}>
             {t("ssh.cancel")}

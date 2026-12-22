@@ -140,6 +140,15 @@ describe("moving panes between tabs", () => {
     expect(s.activeTab).toBe("t3");
     expect(paneIds(s.tabs[0]!.root)).toEqual(["p1"]);
     expect(s.tabs[0]!.activePane).toBe("p1");
+    // A pane of a split moves to a side of the rest.
+    s = reduce(s, { type: "mergeTab", tabId: "t3", into: "t1", side: "right", splitId: "s8" });
+    s = reduce(s, { type: "movePane", paneId: "p1", side: "bottom", splitId: "s7" });
+    expect(activeTabOf(s)!.root).toMatchObject({
+      type: "split",
+      direction: "column",
+      children: [{ id: "p2" }, { id: "p1" }],
+    });
+    s = reduce(s, { type: "detachPane", paneId: "p2", tabId: "t3" });
     // A lone pane can't be detached; a tab can't merge into itself.
     expect(reduce(s, { type: "detachPane", paneId: "p2", tabId: "t4" })).toBe(s);
     expect(

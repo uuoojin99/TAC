@@ -83,7 +83,7 @@ export function SessionEditor({
   const [shellId, setShellId] = useState(
     draft.target.kind === "local" ? draft.target.shellId : (shells[0]?.id ?? ""),
   );
-  const [clearSecret, setClearSecret] = useState(false);
+  const [savePw, setSavePw] = useState(draft.secret === "saved" || !draft.id);
   const [noHistory, setNoHistory] = useState(Boolean(draft.noHistory));
   const [jumps, setJumps] = useState<string[]>(ssh?.jumps ?? []);
   const [forwards, setForwards] = useState<ForwardSpec[]>(ssh?.forwards ?? []);
@@ -185,8 +185,8 @@ export function SessionEditor({
         noHistory: kind === "ftp" ? false : noHistory,
       });
       if ((kind === "ssh" || kind === "ftp") && vault?.unlocked) {
-        if (secret) await sessionsApi.setSecret(saved.id, secret);
-        else if (clearSecret) await sessionsApi.setSecret(saved.id, "");
+        if (savePw && secret) await sessionsApi.setSecret(saved.id, secret);
+        else if (!savePw && draft.secret === "saved") await sessionsApi.setSecret(saved.id, "");
       }
       onClose();
       if (connect) onConnect?.(saved);
@@ -355,6 +355,42 @@ export function SessionEditor({
           </label>
         ) : null}
 
+        {((kind === "ssh" && auth !== "keyboardInteractive" && auth !== "agent") ||
+          kind === "ftp") && (
+          <div className="ssh-field session-secret">
+            <label className="vault-check">
+              <input
+                type="checkbox"
+                checked={savePw}
+                onChange={(e) => setSavePw(e.target.checked)}
+              />
+              {secretLabel}
+            </label>
+            {savePw &&
+              (vault?.unlocked ? (
+                <input
+                  ref={secretRef}
+                  type="password"
+                  autoComplete="off"
+                  aria-label={secretLabel}
+                  placeholder={
+                    draft.secret === "saved"
+                      ? t("sessions.secretSaved")
+                      : t("sessions.secretPlaceholder")
+                  }
+                />
+              ) : (
+                <p className="ssh-hint">
+                  {t("sessions.secretLocked")}{" "}
+                  <button type="button" className="link-button" onClick={() => setUnlocking(true)}>
+                    {t("vault.unlock")}
+                  </button>
+                </p>
+              ))}
+            {savePw && <p className="ssh-hint">{t("sessions.savePasswordHint")}</p>}
+          </div>
+        )}
+
         <details
           className="session-more"
           open={Boolean(
@@ -418,43 +454,6 @@ export function SessionEditor({
               />
               {t("files.activeMode")}
             </label>
-          )}
-          {((kind === "ssh" && auth !== "keyboardInteractive" && auth !== "agent") ||
-            kind === "ftp") && (
-            <div className="ssh-field">
-              <span>{secretLabel}</span>
-              {vault?.unlocked ? (
-                <>
-                  <input
-                    ref={secretRef}
-                    type="password"
-                    autoComplete="off"
-                    placeholder={
-                      draft.secret === "saved" && !clearSecret
-                        ? t("sessions.secretSaved")
-                        : t("sessions.secretPlaceholder")
-                    }
-                  />
-                  {draft.secret === "saved" && (
-                    <label className="vault-check">
-                      <input
-                        type="checkbox"
-                        checked={clearSecret}
-                        onChange={(e) => setClearSecret(e.target.checked)}
-                      />
-                      {t("sessions.clearSecret")}
-                    </label>
-                  )}
-                </>
-              ) : (
-                <p className="ssh-hint">
-                  {t("sessions.secretLocked")}{" "}
-                  <button type="button" className="link-button" onClick={() => setUnlocking(true)}>
-                    {vault && !vault.exists ? t("vault.createTitle") : t("vault.unlock")}
-                  </button>
-                </p>
-              )}
-            </div>
           )}
         </details>
 

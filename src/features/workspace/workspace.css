@@ -221,7 +221,7 @@
   pointer-events: none;
   color: var(--accent);
   font-weight: 600;
-  background: rgb(56 189 248 / 22%);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
   border: 2px dashed var(--accent);
   border-radius: 8px;
   transition:
@@ -498,4 +498,12 @@
 
 .tab.dragging {
   opacity: 0.6;
+}
+
+.dialog-buttons button {
+  white-space: nowrap;
+}
+
+.dialog.ssh-connect {
+  width: min(520px, 94vw);
 }

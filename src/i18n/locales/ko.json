@@ -200,7 +200,9 @@
       "password": "{{user}}@{{host}} 비밀번호",
       "passphrase": "{{path}} 패스프레이즈",
       "retry": "맞지 않습니다. 다시 입력해 주세요.",
-      "submit": "확인"
+      "submit": "확인",
+      "save": "이 세션에 비밀번호 저장 (다음부터 묻지 않음)",
+      "savePassphrase": "이 세션에 패스프레이즈 저장 (다음부터 묻지 않음)"
     }
   },
   "updates": {
@@ -216,37 +218,17 @@
     "failed": "확인하지 못했습니다. 인터넷 연결을 확인해 주세요."
   },
   "vault": {
-    "title": "보안 (암호화 저장소)",
-    "createTitle": "마스터 비밀번호 만들기",
-    "unlockTitle": "저장소 열기",
-    "createIntro": "세션 비밀번호를 암호화해서 저장하려면 마스터 비밀번호를 만드세요. 잊으면 저장한 비밀번호를 되찾을 수 없습니다.",
-    "unlockIntro": "저장한 비밀번호를 쓰려면 마스터 비밀번호로 저장소를 여세요.",
     "password": "마스터 비밀번호",
-    "confirm": "비밀번호 확인",
-    "remember": "이 PC에서 기억하기",
-    "rememberHint": "켜면 Windows 자격 증명 관리자에 키를 보관해 다음부터 자동으로 열립니다. 이 PC를 다른 사람과 같이 쓰면 끄세요.",
-    "create": "만들기",
     "unlock": "열기",
     "working": "처리하는 중…",
     "tooShort": "비밀번호는 {{count}}자 이상이어야 합니다.",
     "mismatch": "두 비밀번호가 다릅니다.",
-    "isUnlocked": "저장소가 열려 있습니다.",
-    "lock": "지금 잠그기",
-    "rememberedOn": "이 PC에서 기억하고 있어 앱을 켜면 자동으로 열립니다.",
-    "rememberedOff": "앱을 켤 때마다 마스터 비밀번호를 묻습니다.",
-    "forget": "기억 지우기",
-    "autoLock": "자동 잠금",
-    "autoLockNever": "안 함",
-    "autoLockMinutes": "{{count}}분 동안 사용하지 않으면",
-    "change": "마스터 비밀번호 바꾸기",
-    "oldPassword": "현재 비밀번호",
-    "newPassword": "새 비밀번호",
-    "changeButton": "바꾸기",
-    "changed": "비밀번호를 바꿨습니다.",
-    "lockedShort": "잠김",
-    "unlockedShort": "열림",
-    "lockHint": "저장소가 열려 있습니다. 누르면 잠급니다.",
-    "unlockHint": "저장소가 잠겨 있습니다. 누르면 엽니다."
+    "title": "저장한 비밀번호",
+    "kept": "저장한 비밀번호와 패스프레이즈는 암호화되어 이 PC에만 보관됩니다. 열쇠는 Windows 자격 증명 관리자가 이 Windows 계정으로만 열 수 있게 지킵니다. 다른 PC로 옮기려면 백업을 쓰세요.",
+    "legacyIntro": "이전 버전에서 마스터 비밀번호로 만든 저장소가 있습니다. 그때 정한 비밀번호를 한 번만 입력하면 이후로는 묻지 않고 열립니다.",
+    "createFailed": "비밀번호 저장소를 만들지 못했습니다. Windows 자격 증명 관리자를 쓸 수 있는지 확인한 뒤 다시 시도하세요.",
+    "retry": "다시 시도",
+    "unlockTitle": "이전 저장소 열기"
   },
   "sessions": {
     "title": "세션",
@@ -288,20 +270,20 @@
     "protocol": "종류",
     "localShell": "로컬 셸",
     "shell": "셸",
-    "more": "추가 설정 (폴더·태그·저장 비밀번호·점프 호스트·포워딩)",
+    "more": "추가 설정 (폴더·태그·점프 호스트·포워딩)",
     "folder": "폴더",
     "folderPlaceholder": "예: 회사/운영 서버",
     "tags": "태그",
     "tagsPlaceholder": "쉼표로 구분, 예: prod, db",
     "savePassword": "비밀번호 저장 (암호화)",
     "savePassphrase": "키 패스프레이즈 저장 (암호화)",
-    "secretPlaceholder": "비우면 연결할 때 묻습니다",
+    "secretPlaceholder": "비밀번호 입력 (암호화해서 저장)",
     "secretSaved": "저장됨 (바꾸려면 새로 입력)",
-    "clearSecret": "저장한 값 지우기",
     "secretLocked": "비밀번호를 저장하려면 암호화 저장소를 여세요.",
     "save": "저장",
     "saveAndConnect": "저장하고 연결",
-    "connectOnly": "저장하지 않고 연결"
+    "connectOnly": "저장하지 않고 연결",
+    "savePasswordHint": "저장하면 다음부터 이 세션을 열 때 묻지 않고 바로 연결합니다. 비워 두면 처음 연결할 때 묻고, 그때 저장할 수 있습니다."
   },
   "backup": {
     "title": "가져오기와 백업",
@@ -607,7 +589,25 @@
     "resizeFiles": "파일 패널 너비",
     "detach": "새 탭으로 떼어 내기",
     "closePane": "이 칸 닫기",
-    "paneHeaderHint": "탭 줄로 끌어 놓으면 새 탭으로 떼어 냅니다.",
-    "dropOnTabs": "탭 줄에 놓으면 새 탭"
+    "paneHeaderHint": "끌어서 화면 가장자리에 놓으면 그쪽으로 옮기고, 탭 줄에 놓으면 새 탭으로 떼어 냅니다.",
+    "dropOnTabs": "가장자리에 놓으면 그쪽으로, 탭 줄에 놓으면 새 탭"
+  },
+  "appearance": {
+    "title": "화면",
+    "mode": "테마",
+    "light": "라이트",
+    "dark": "다크",
+    "accent": "강조 색",
+    "toLight": "라이트 모드로",
+    "toDark": "다크 모드로",
+    "colors": {
+      "blue": "파랑",
+      "teal": "청록",
+      "green": "초록",
+      "purple": "보라",
+      "orange": "주황",
+      "pink": "분홍",
+      "slate": "회색"
+    }
   }
 }

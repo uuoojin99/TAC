@@ -92,8 +92,9 @@ export const sshApi = {
   },
 
   /** `values` may hold secrets: the caller must not keep them afterwards. */
-  answer: (promptId: number, accept: boolean, values: string[] = []) =>
-    invoke<void>("ssh_prompt_answer", { promptId, accept, values }),
+  /** `remember` saves the typed secret for the saved session once it connects. */
+  answer: (promptId: number, accept: boolean, values: string[] = [], remember = false) =>
+    invoke<void>("ssh_prompt_answer", { promptId, accept, values, remember }),
   cancel: (promptId: number) => invoke<void>("ssh_prompt_cancel", { promptId }),
 };
 

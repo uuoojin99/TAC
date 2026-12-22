@@ -106,7 +106,9 @@ export function TerminalView({
   // Latest callbacks, so the terminal effect does not re-run when they change.
   const callbacks = useRef({ onFocus, onRunningChange, onCommand });
   // Answers the question on screen (`null` cancels it); set by the session effect.
-  const answerRef = useRef<((accept: boolean | null, values: string[]) => void) | null>(null);
+  const answerRef = useRef<
+    ((accept: boolean | null, values: string[], remember?: boolean) => void) | null
+  >(null);
   // Starts a Telnet connection once the user accepts the plaintext warning.
   const startRef = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -326,12 +328,13 @@ export function TerminalView({
       pendingPrompt = request.id;
       setPrompt(request);
     };
-    answerRef.current = (accept, values) => {
+    answerRef.current = (accept, values, remember = false) => {
       const id = pendingPrompt;
       if (id === null) return;
       pendingPrompt = null;
       setPrompt(null);
-      const sent = accept === null ? sshApi.cancel(id) : sshApi.answer(id, accept, values);
+      const sent =
+        accept === null ? sshApi.cancel(id) : sshApi.answer(id, accept, values, remember);
       void sent.catch(() => {});
       term.focus();
     };
@@ -561,7 +564,8 @@ export function TerminalView({
         <SshPromptView
           key={prompt.id}
           prompt={prompt.prompt}
-          onAnswer={(accept, values) => answerRef.current?.(accept, values)}
+          canRemember={target.kind === "ssh" && Boolean(target.sessionId)}
+          onAnswer={(accept, values, remember) => answerRef.current?.(accept, values, remember)}
           onCancel={() => answerRef.current?.(null, [])}
         />
       )}

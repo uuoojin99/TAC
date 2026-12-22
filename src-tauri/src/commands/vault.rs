@@ -118,6 +118,21 @@ pub async fn vault_unlock_remembered(
     Ok(unlocked)
 }
 
+/// Opens (or creates) the vault with no master password; see
+/// `Vault::open_automatic`. The status says `unlocked: false` only for an
+/// older vault whose password must be typed once.
+#[tauri::command]
+pub async fn vault_open_auto(
+    vault: State<'_, SharedVault>,
+    store: State<'_, Arc<SessionStore>>,
+) -> Result<VaultStatus, AppError> {
+    let v = vault.inner().clone();
+    if blocking(move || Ok(v.open_automatic()?)).await? {
+        prune_orphans(&vault, &store);
+    }
+    Ok(vault.status())
+}
+
 #[tauri::command]
 pub async fn vault_lock(
     vault: State<'_, SharedVault>,

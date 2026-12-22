@@ -66,6 +66,8 @@ export type WorkspaceAction =
   | { type: "setTarget"; paneId: PaneId; target: SessionTarget }
   /** Moves every pane of tab `tabId` into tab `into`, on one side of it. */
   | { type: "mergeTab"; tabId: string; into: string; side: DockSide; splitId: string }
+  /** Moves a pane of a split to one side of the rest of its tab. */
+  | { type: "movePane"; paneId: PaneId; side: DockSide; splitId: string }
   /** Takes a pane out of its split into a tab of its own. */
   | { type: "detachPane"; paneId: PaneId; tabId: string }
   | { type: "duplicateTab"; tabId: string; paneId: PaneId }
@@ -194,6 +196,17 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
             : t,
         );
       return { ...state, tabs, activeTab: into.id };
+    }
+
+    case "movePane": {
+      const tab = tabOfPane(state, action.paneId);
+      if (!tab || tab.root.type === "pane") return state;
+      const rest = removePane(tab.root, action.paneId)!;
+      return updateTab(state, tab.id, (t) => ({
+        ...t,
+        root: dock(rest, pane(action.paneId), action.side, action.splitId),
+        activePane: action.paneId,
+      }));
     }
 
     case "detachPane": {

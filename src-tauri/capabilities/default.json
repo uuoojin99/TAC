@@ -47,6 +47,7 @@
     "allow-serial-list-ports",
     "allow-serial-open",
     "allow-vault-status",
+    "allow-vault-open-auto",
     "allow-vault-create",
     "allow-vault-unlock",
     "allow-vault-unlock-remembered",

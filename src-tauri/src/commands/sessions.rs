@@ -69,7 +69,7 @@ fn view(vault: &Vault, session: SavedSession) -> SessionView {
 }
 
 /// What a session's secret is for, from its authentication method.
-fn secret_kind(target: &Target) -> Option<SecretKind> {
+pub(crate) fn secret_kind(target: &Target) -> Option<SecretKind> {
     match target {
         Target::Ssh {
             auth: AuthInput::Key { .. },

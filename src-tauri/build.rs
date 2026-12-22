@@ -42,6 +42,7 @@ const COMMANDS: &[&str] = &[
     "serial_list_ports",
     "serial_open",
     "vault_status",
+    "vault_open_auto",
     "vault_create",
     "vault_unlock",
     "vault_unlock_remembered",

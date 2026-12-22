@@ -31,7 +31,12 @@ const PROMPT_TIMEOUT: Duration = Duration::from_secs(600);
 const MAX_ANSWER_VALUES: usize = 16;
 const MAX_ANSWER_LEN: usize = 4096;
 
-type Pending = Mutex<HashMap<u32, oneshot::Sender<Option<PromptAnswer>>>>;
+/// Each answer carries whether the user ticked "save the password".
+type Pending = Mutex<HashMap<u32, oneshot::Sender<Option<(PromptAnswer, bool)>>>>;
+
+/// The secret the user typed and asked to save, kept until the connection
+/// succeeds; then it goes into the vault for the saved session.
+pub(crate) type Kept = Arc<Mutex<Option<Zeroizing<String>>>>;
 
 /// Live SSH connections by terminal session id, so the file panel can open
 /// SFTP on the connection a terminal already has.
@@ -73,12 +78,30 @@ pub(crate) struct ChannelPrompter {
     channel: Channel<PromptRequest>,
     pending: Arc<Pending>,
     next: Arc<AtomicU32>,
+    kept: Kept,
+}
+
+impl ChannelPrompter {
+    /// Where the secret to save ends up, if the user asks to save it.
+    pub(crate) fn kept(&self) -> Kept {
+        self.kept.clone()
+    }
+}
+
+/// A question whose answer is the session's one secret.
+fn asks_secret(prompt: &SshPrompt) -> bool {
+    match prompt {
+        SshPrompt::Password { .. } | SshPrompt::Passphrase { .. } => true,
+        SshPrompt::KeyboardInteractive { fields, .. } => fields.len() == 1 && !fields[0].echo,
+        SshPrompt::HostKeyUnknown { .. } => false,
+    }
 }
 
 #[async_trait]
 impl Prompter for ChannelPrompter {
     async fn ask(&self, prompt: SshPrompt) -> Option<PromptAnswer> {
         let id = self.next.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+        let secret = asks_secret(&prompt);
         let (tx, rx) = oneshot::channel();
         self.pending
             .lock()
@@ -97,6 +120,17 @@ impl Prompter for ChannelPrompter {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(&id);
+        let (answer, remember) = match answer {
+            Some((a, remember)) => (Some(a), remember),
+            None => (None, false),
+        };
+        if secret {
+            // The latest answer wins: a retry without the box ticked saves nothing.
+            *self.kept.lock().unwrap_or_else(|e| e.into_inner()) = answer
+                .as_ref()
+                .filter(|a| remember && a.accept)
+                .and_then(|a| a.values.first().cloned());
+        }
         answer
     }
 }
@@ -114,8 +148,7 @@ impl Prompter for SavedSecretPrompter {
     async fn ask(&self, prompt: SshPrompt) -> Option<PromptAnswer> {
         let fits = match &prompt {
             SshPrompt::Password { retry, .. } | SshPrompt::Passphrase { retry, .. } => !retry,
-            SshPrompt::KeyboardInteractive { fields, .. } => fields.len() == 1 && !fields[0].echo,
-            SshPrompt::HostKeyUnknown { .. } => false,
+            other => asks_secret(other),
         };
         if fits {
             let saved = self.secret.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -138,17 +171,23 @@ impl PromptBroker {
             channel,
             pending: self.pending.clone(),
             next: Arc::new(AtomicU32::new(start)),
+            kept: Kept::default(),
         }
     }
 
-    fn answer(&self, id: u32, answer: Option<PromptAnswer>) -> Result<(), AppError> {
+    fn answer(
+        &self,
+        id: u32,
+        answer: Option<PromptAnswer>,
+        remember: bool,
+    ) -> Result<(), AppError> {
         let sender = self
             .pending
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(&id)
             .ok_or_else(|| AppError::new(ErrorCode::InvalidInput))?;
-        let _ = sender.send(answer);
+        let _ = sender.send(answer.map(|a| (a, remember)));
         Ok(())
     }
 }
@@ -209,13 +248,32 @@ fn prompter_for(
     prompts: &PromptBroker,
     on_prompt: &Channel<PromptRequest>,
     saved: Option<Zeroizing<String>>,
-) -> Arc<dyn Prompter> {
-    match saved {
+) -> (Arc<dyn Prompter>, Kept) {
+    let inner = prompts.prompter(on_prompt.clone());
+    let kept = inner.kept();
+    let prompter: Arc<dyn Prompter> = match saved {
         Some(secret) => Arc::new(SavedSecretPrompter {
-            inner: prompts.prompter(on_prompt.clone()),
+            inner,
             secret: Mutex::new(Some(secret)),
         }),
-        None => Arc::new(prompts.prompter(on_prompt.clone())),
+        None => Arc::new(inner),
+    };
+    (prompter, kept)
+}
+
+/// Saves the secret the user asked to keep, once the connection worked.
+pub(crate) fn save_kept(store: &SharedStore, vault: &SharedVault, session: &str, kept: &Kept) {
+    let Some(value) = kept.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+        return;
+    };
+    let kind = store
+        .get(session)
+        .and_then(|s| super::sessions::secret_kind(&s.target));
+    if let Some(kind) = kind {
+        match vault.set_secret(&secret_id(session), kind, value) {
+            Ok(()) => tracing::info!("saved the secret for a session"),
+            Err(e) => tracing::warn!(error = %e, "could not save the secret"),
+        }
     }
 }
 
@@ -254,7 +312,7 @@ fn jump_hops(
             };
             Ok(Hop {
                 target: validate_target(&host, port, &user, auth)?,
-                prompter: prompter_for(prompts, on_prompt, vault.secret(&secret_id(id))),
+                prompter: prompter_for(prompts, on_prompt, vault.secret(&secret_id(id))).0,
             })
         })
         .collect()
@@ -309,7 +367,7 @@ pub async fn ssh_open(
         .app_data_dir()
         .map_err(|e| AppError::with_detail(ErrorCode::KnownHostsFailed, e.to_string()))?
         .join("known_hosts");
-    let prompter = prompter_for(&prompts, &on_prompt, saved_secret);
+    let (prompter, kept) = prompter_for(&prompts, &on_prompt, saved_secret);
     tracing::info!(host = %target.host(), port = target.port(), jumps = jumps.len(), "ssh connecting");
     let connect = ConnectOptions {
         jumps,
@@ -334,6 +392,9 @@ pub async fn ssh_open(
         let _ = forwards.start(id, &connection, spec.clone()).await;
     }
     tracing::info!(session = id, host = %target.host(), "ssh session opened");
+    if let Some(saved) = &session_id {
+        save_kept(&store, &vault, saved, &kept);
+    }
     // Remember where we went: saved sessions get a "last used" time, quick
     // connections go to the recent list. Failing to record this is harmless.
     let _ = match &session_id {
@@ -357,6 +418,7 @@ pub async fn ssh_prompt_answer(
     prompt_id: u32,
     accept: bool,
     values: Vec<String>,
+    remember: Option<bool>,
 ) -> Result<(), AppError> {
     let values: Vec<Zeroizing<String>> = values.into_iter().map(Zeroizing::new).collect();
     if values.len() > MAX_ANSWER_VALUES || values.iter().any(|v| v.len() > MAX_ANSWER_LEN) {
@@ -365,7 +427,11 @@ pub async fn ssh_prompt_answer(
             "answer too long",
         ));
     }
-    prompts.answer(prompt_id, Some(PromptAnswer { accept, values }))
+    prompts.answer(
+        prompt_id,
+        Some(PromptAnswer { accept, values }),
+        remember.unwrap_or(false),
+    )
 }
 
 #[tauri::command]
@@ -373,7 +439,7 @@ pub async fn ssh_prompt_cancel(
     prompts: State<'_, PromptBroker>,
     prompt_id: u32,
 ) -> Result<(), AppError> {
-    prompts.answer(prompt_id, None)
+    prompts.answer(prompt_id, None, false)
 }
 
 #[cfg(test)]
@@ -400,7 +466,7 @@ mod tests {
     fn unknown_prompt_ids_are_rejected() {
         let broker = PromptBroker::default();
         assert_eq!(
-            broker.answer(7, None).unwrap_err().code,
+            broker.answer(7, None, false).unwrap_err().code,
             ErrorCode::InvalidInput
         );
     }

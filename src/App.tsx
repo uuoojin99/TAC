@@ -11,8 +11,11 @@ import { QueueSettings } from "./features/files/QueueSettings";
 import { HistorySettings } from "./features/snippets/HistorySettings";
 import { KeyManager } from "./features/ssh/KeyManager";
 import { DiagSettings } from "./features/diag/DiagSettings";
+import { AppearanceSettings } from "./features/settings/AppearanceSettings";
+import { toggleTheme, useAppearance } from "./features/settings/appearance";
+import { MoonIcon, SunIcon } from "./components/icons";
 import { startVault } from "./features/vault/vault";
-import { VaultButton, VaultSettings } from "./features/vault/VaultUI";
+import { VaultSettings } from "./features/vault/VaultUI";
 import { Workspace } from "./features/workspace/Workspace";
 import "./App.css";
 
@@ -102,6 +105,18 @@ export function App() {
 
   const shellLabel = (s: ShellInfo) => t(`shells.${s.kind}`, { distro: s.distro ?? "" });
 
+  const appearance = useAppearance();
+  const themeButton = (
+    <button
+      type="button"
+      className="toolbar-button icon-button"
+      aria-label={appearance.mode === "dark" ? t("appearance.toLight") : t("appearance.toDark")}
+      title={appearance.mode === "dark" ? t("appearance.toLight") : t("appearance.toDark")}
+      onClick={toggleTheme}
+    >
+      {appearance.mode === "dark" ? <SunIcon /> : <MoonIcon />}
+    </button>
+  );
   const settingsButton = (
     <button
       type="button"
@@ -127,7 +142,7 @@ export function App() {
               shellLabel={shellLabel}
               toolbarEnd={
                 <>
-                  <VaultButton />
+                  {themeButton}
                   {settingsButton}
                 </>
               }
@@ -199,6 +214,8 @@ export function App() {
                   {section === "general" && (
                     <>
                       <LanguageSelect />
+                      <h3>{t("appearance.title")}</h3>
+                      <AppearanceSettings />
                       <h3>{t("updates.title")}</h3>
                       <UpdateSettings />
                     </>

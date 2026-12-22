@@ -69,12 +69,12 @@ export function FtpView({ target, onFocus }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
 
-  const answer = (accept: boolean | null, values: string[]) => {
+  const answer = (accept: boolean | null, values: string[], remember = false) => {
     const id = pending.current;
     if (id === null) return;
     pending.current = null;
     setPrompt(null);
-    const sent = accept === null ? sshApi.cancel(id) : sshApi.answer(id, accept, values);
+    const sent = accept === null ? sshApi.cancel(id) : sshApi.answer(id, accept, values, remember);
     void sent.catch(() => {});
   };
 
@@ -122,7 +122,8 @@ export function FtpView({ target, onFocus }: Props) {
         <SshPromptView
           key={prompt.id}
           prompt={prompt.prompt}
-          onAnswer={(accept, values) => answer(accept, values)}
+          canRemember={Boolean(target.sessionId)}
+          onAnswer={(accept, values, remember) => answer(accept, values, remember)}
           onCancel={() => answer(null, [])}
         />
       )}

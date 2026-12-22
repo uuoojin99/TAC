@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-open-auto"
+description = "Enables the vault_open_auto command without any pre-configured scope."
+commands.allow = ["vault_open_auto"]
+
+[[permission]]
+identifier = "deny-vault-open-auto"
+description = "Denies the vault_open_auto command without any pre-configured scope."
+commands.deny = ["vault_open_auto"]

@@ -100,7 +100,7 @@
 }
 
 .dialog-buttons .primary.safe {
-  background: #0284c7;
+  background: var(--accent);
   border-color: #0369a1;
 }
 

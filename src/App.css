@@ -1,34 +1,33 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   font-family: "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.5;
-  --bg: #f6f7f9;
+  /* Light: soft greys rather than bright white, so panels don't glare. */
+  --bg: #e8ebf0;
   --fg: #1e293b;
-  --muted: #64748b;
-  --panel: #ffffff;
-  --border: #d9dee5;
-  --chrome: #eef1f5;
-  --input: #ffffff;
-  --hover: rgb(15 23 42 / 6%);
+  --muted: #5b6678;
+  --panel: #f3f5f8;
+  --border: #c8cfd9;
+  --chrome: #dce1e8;
+  --input: #fafbfc;
+  --hover: rgb(15 23 42 / 7%);
   --accent: #0284c7;
-  --accent-soft: rgb(2 132 199 / 14%);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --radius: 6px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f172a;
-    --fg: #e2e8f0;
-    --muted: #94a3b8;
-    --panel: #1e293b;
-    --border: #334155;
-    --chrome: #0b1222;
-    --input: #0f172a;
-    --hover: rgb(226 232 240 / 8%);
-    --accent: #38bdf8;
-    --accent-soft: rgb(56 189 248 / 16%);
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111827;
+  --fg: #e2e8f0;
+  --muted: #94a3b8;
+  --panel: #1a2333;
+  --border: #334155;
+  --chrome: #0c1220;
+  --input: #111827;
+  --hover: rgb(226 232 240 / 8%);
+  --accent: #38bdf8;
 }
 
 * {
@@ -245,8 +244,8 @@ body.resizing {
 }
 
 .field select,
-.field input {
-  width: 160px;
+.field input:not([type="checkbox"], [type="radio"]) {
+  width: 200px;
   padding: 4px 8px;
   font: inherit;
 }
@@ -290,4 +289,61 @@ body.resizing {
 .field:has(> label > input[type="checkbox"]) {
   justify-content: flex-start;
   gap: 8px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--chrome);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.segmented button {
+  padding: 3px 14px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.segmented button[aria-checked="true"] {
+  color: #fff;
+  background: var(--accent);
+}
+
+.swatches {
+  display: flex;
+  gap: 8px;
+}
+
+.swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.swatch:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.swatch[aria-checked="true"] {
+  border-color: var(--panel);
+  box-shadow: 0 0 0 2px var(--fg);
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+}
+
+.icon-button svg {
+  width: 17px;
+  height: 17px;
 }

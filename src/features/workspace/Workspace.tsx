@@ -23,6 +23,7 @@ import {
   type PaneId,
 } from "./layout";
 import { NewTabPage } from "./NewTabPage";
+import { SidebarIcon } from "../../components/icons";
 import { targetLabel, type SshTarget } from "../ssh/api";
 import { SshConnectDialog } from "../ssh/SshConnectDialog";
 import { serialLabel, telnetLabel } from "../line/api";
@@ -135,7 +136,8 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
   const [sshFor, setSshFor] = useState<PaneId | null>(null);
   const [widths, setWidths] = useState(readWidths);
   const [paneGhost, setPaneGhost] = useState<{ paneId: PaneId; x: number; y: number } | null>(null);
-  const [dock, setDock] = useState<{ tabId: string; side: DockSide } | null>(null);
+  // Where a dragged tab or pane would land, shown over the work area.
+  const [dock, setDock] = useState<{ label: string; side: DockSide } | null>(null);
   const [sidebar, setSidebar] = useState(readSidebar);
   const toggleSidebar = () =>
     setSidebar((open) => {
@@ -454,16 +456,18 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
     return tab ? (tab.title ?? autoTitle(tab.activePane)) : "";
   };
 
-  /** Where tab `tabId` would dock if dropped at (x, y) over the active tab. */
-  const dockAt = (
-    tabId: string,
-    x: number,
-    y: number,
-  ): { tabId: string; side: DockSide } | null => {
+  /** The side of the work area under (x, y), if it is near an edge. */
+  const sideAt = (x: number, y: number): DockSide | null => {
     const box = areaRef.current?.getBoundingClientRect();
-    if (!box || !state.activeTab || state.activeTab === tabId) return null;
-    const side = dropSide((x - box.left) / box.width, (y - box.top) / box.height);
-    return side ? { tabId, side } : null;
+    if (!box || box.width === 0 || box.height === 0) return null;
+    return dropSide((x - box.left) / box.width, (y - box.top) / box.height);
+  };
+
+  /** Where tab `tabId` would dock if dropped at (x, y) over the active tab. */
+  const dockAt = (tabId: string, x: number, y: number) => {
+    if (!state.activeTab || state.activeTab === tabId) return null;
+    const side = sideAt(x, y);
+    return side ? { label: tabTitle(tabId), side } : null;
   };
 
   const setWidth = (key: keyof Widths, width: number) =>
@@ -477,23 +481,37 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
       return next;
     });
 
-  /** Dragging a pane's header onto the tab bar gives it a tab of its own. */
+  /**
+   * Dragging a pane's title bar works like dragging a tab: near an edge of
+   * the work area it moves there (with a preview), on the tab bar it gets
+   * a tab of its own.
+   */
   const startPaneDrag = (e: ReactPointerEvent, paneId: PaneId) => {
     if (e.button !== 0) return;
     const start = { x: e.clientX, y: e.clientY };
+    const label = autoTitle(paneId);
     let moved = false;
     const move = (ev: PointerEvent) => {
       if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 5) moved = true;
-      if (moved) setPaneGhost({ paneId, x: ev.clientX, y: ev.clientY });
+      if (!moved) return;
+      setPaneGhost({ paneId, x: ev.clientX, y: ev.clientY });
+      const side = sideAt(ev.clientX, ev.clientY);
+      setDock(side ? { label, side } : null);
     };
     const up = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       setPaneGhost(null);
+      setDock(null);
       if (!moved) return;
       const over = document.elementFromPoint(ev.clientX, ev.clientY);
-      if (over?.closest(".tab-bar")) dispatch({ type: "detachPane", paneId, tabId: newId("t") });
+      if (over?.closest(".tab-bar")) {
+        dispatch({ type: "detachPane", paneId, tabId: newId("t") });
+        return;
+      }
+      const side = sideAt(ev.clientX, ev.clientY);
+      if (side) dispatch({ type: "movePane", paneId, side, splitId: newId("s") });
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -505,12 +523,13 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
       <div className="workspace-bar">
         <button
           type="button"
-          className="toolbar-button sidebar-toggle"
+          className="toolbar-button icon-button sidebar-toggle"
           aria-pressed={sidebar}
+          aria-label={t("sessions.toggle")}
           title={t("sessions.toggle")}
           onClick={toggleSidebar}
         >
-          {t("sessions.title")}
+          <SidebarIcon />
         </button>
         <TabBar
           tabs={tabViews}
@@ -734,7 +753,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
                 height: pct(dockRect(dock.side).h),
               }}
             >
-              <span>{state.tabs.find((x) => x.id === dock.tabId) && tabTitle(dock.tabId)}</span>
+              <span>{dock.label}</span>
             </div>
           )}
         </div>
