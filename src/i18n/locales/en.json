@@ -114,7 +114,12 @@
     "renameLabel": "Tab name",
     "duplicate": "Duplicate tab",
     "untitled": "Terminal",
-    "none": "No tabs are open."
+    "none": "No tabs are open.",
+    "state": {
+      "connected": "Connected",
+      "connecting": "Connecting",
+      "disconnected": "Disconnected"
+    }
   },
   "confirm": {
     "title": "Close?",

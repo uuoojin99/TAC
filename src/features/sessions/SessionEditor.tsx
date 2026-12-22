@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useDialogDrag } from "../../components/useDialogDrag";
 import { BackgroundPicker } from "../terminal/BackgroundPicker";
 import { FTP_DEFAULT_PORT, type FtpSecurity } from "../files/api";
 import { useTranslation } from "react-i18next";
@@ -207,6 +208,7 @@ export function SessionEditor({
   };
 
   const bad = (field: string) => (invalid === field ? true : undefined);
+  const drag = useDialogDrag();
   const secretLabel =
     kind === "ssh" && auth === "key" ? t("sessions.savePassphrase") : t("sessions.savePassword");
 
@@ -217,260 +219,268 @@ export function SessionEditor({
     >
       <form
         className="dialog ssh-connect session-editor"
+        style={drag.style}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         onSubmit={(e) => void submit(e, false)}
       >
-        <h2 id={`${id}-title`}>{draft.id ? t("sessions.editTitle") : t("sessions.newTitle")}</h2>
-        <div className="ssh-row">
-          <label className="ssh-field grow">
-            <span>{t("sessions.name")}</span>
-            <input
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t("sessions.namePlaceholder")}
-            />
-          </label>
-          <label className="ssh-field">
-            <span>{t("sessions.protocol")}</span>
-            <select
-              value={kind}
-              onChange={(e) => changeKind(e.target.value as SavedTarget["kind"])}
-            >
-              <option value="ssh">SSH</option>
-              <option value="telnet">Telnet</option>
-              <option value="serial">{t("line.serial")}</option>
-              <option value="ftp">FTP / FTPS</option>
-              <option value="local">{t("sessions.localShell")}</option>
-            </select>
-          </label>
-        </div>
+        <h2 id={`${id}-title`} {...drag.handle}>
+          {draft.id ? t("sessions.editTitle") : t("sessions.newTitle")}
+        </h2>
+        <div className="dialog-body">
+          <div className="ssh-row">
+            <label className="ssh-field grow">
+              <span>{t("sessions.name")}</span>
+              <input
+                autoFocus
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t("sessions.namePlaceholder")}
+              />
+            </label>
+            <label className="ssh-field">
+              <span>{t("sessions.protocol")}</span>
+              <select
+                value={kind}
+                onChange={(e) => changeKind(e.target.value as SavedTarget["kind"])}
+              >
+                <option value="ssh">SSH</option>
+                <option value="telnet">Telnet</option>
+                <option value="serial">{t("line.serial")}</option>
+                <option value="ftp">FTP / FTPS</option>
+                <option value="local">{t("sessions.localShell")}</option>
+              </select>
+            </label>
+          </div>
 
-        {kind === "telnet" && <p className="ssh-error">{t("line.plainNote")}</p>}
-        {kind === "ftp" && (
-          <label className="ssh-field">
-            <span>{t("files.security")}</span>
-            <select
-              value={security}
-              onChange={(e) => changeSecurity(e.target.value as FtpSecurity)}
-            >
-              <option value="explicit">{t("files.securityExplicit")}</option>
-              <option value="implicit">{t("files.securityImplicit")}</option>
-              <option value="none">{t("files.securityNone")}</option>
-            </select>
-          </label>
-        )}
-        {kind === "ftp" && security === "none" && (
-          <p className="ssh-error">{t("files.ftpPlainNote")}</p>
-        )}
-        {kind === "serial" && <SerialFields value={serial} onChange={setSerial} />}
-        {kind === "ssh" || kind === "telnet" || kind === "ftp" ? (
-          <>
-            <div className="ssh-row">
-              <label className="ssh-field grow">
-                <span>{t("ssh.host")}</span>
-                <input
-                  value={host}
-                  onChange={(e) => setHost(e.target.value)}
-                  aria-invalid={bad("host")}
-                  placeholder="example.com"
-                  spellCheck={false}
-                />
-              </label>
-              <label className="ssh-field port">
-                <span>{t("ssh.port")}</span>
-                <input
-                  value={port}
-                  inputMode="numeric"
-                  onChange={(e) => setPort(e.target.value)}
-                  aria-invalid={bad("port")}
-                />
-              </label>
-            </div>
-            {kind === "ftp" && (
-              <label className="ssh-field">
-                <span>{t("ssh.user")}</span>
-                <input
-                  value={user}
-                  onChange={(e) => setUser(e.target.value)}
-                  aria-invalid={bad("user")}
-                  placeholder="anonymous"
-                  spellCheck={false}
-                />
-              </label>
-            )}
-            {kind === "ssh" && (
-              <>
+          {kind === "telnet" && <p className="ssh-error">{t("line.plainNote")}</p>}
+          {kind === "ftp" && (
+            <label className="ssh-field">
+              <span>{t("files.security")}</span>
+              <select
+                value={security}
+                onChange={(e) => changeSecurity(e.target.value as FtpSecurity)}
+              >
+                <option value="explicit">{t("files.securityExplicit")}</option>
+                <option value="implicit">{t("files.securityImplicit")}</option>
+                <option value="none">{t("files.securityNone")}</option>
+              </select>
+            </label>
+          )}
+          {kind === "ftp" && security === "none" && (
+            <p className="ssh-error">{t("files.ftpPlainNote")}</p>
+          )}
+          {kind === "serial" && <SerialFields value={serial} onChange={setSerial} />}
+          {kind === "ssh" || kind === "telnet" || kind === "ftp" ? (
+            <>
+              <div className="ssh-row">
+                <label className="ssh-field grow">
+                  <span>{t("ssh.host")}</span>
+                  <input
+                    value={host}
+                    onChange={(e) => setHost(e.target.value)}
+                    aria-invalid={bad("host")}
+                    placeholder="example.com"
+                    spellCheck={false}
+                  />
+                </label>
+                <label className="ssh-field port">
+                  <span>{t("ssh.port")}</span>
+                  <input
+                    value={port}
+                    inputMode="numeric"
+                    onChange={(e) => setPort(e.target.value)}
+                    aria-invalid={bad("port")}
+                  />
+                </label>
+              </div>
+              {kind === "ftp" && (
                 <label className="ssh-field">
                   <span>{t("ssh.user")}</span>
                   <input
                     value={user}
                     onChange={(e) => setUser(e.target.value)}
                     aria-invalid={bad("user")}
+                    placeholder="anonymous"
                     spellCheck={false}
                   />
                 </label>
-                <fieldset className="ssh-auth">
-                  <legend>{t("ssh.auth")}</legend>
-                  {(["password", "key", "agent", "keyboardInteractive"] as const).map((k) => (
-                    <label key={k}>
-                      <input
-                        type="radio"
-                        name={`${id}-auth`}
-                        checked={auth === k}
-                        onChange={() => setAuth(k)}
-                      />
-                      {t(`ssh.authKinds.${k}`)}
-                    </label>
-                  ))}
-                </fieldset>
-                {auth === "key" && (
-                  <div className="ssh-row">
-                    <label className="ssh-field grow">
-                      <span>{t("ssh.keyFile")}</span>
-                      <input
-                        value={keyPath}
-                        onChange={(e) => setKeyPath(e.target.value)}
-                        aria-invalid={bad("keyPath")}
-                        placeholder="C:\Users\...\.ssh\id_ed25519"
-                        spellCheck={false}
-                      />
-                    </label>
-                    <button type="button" className="ssh-browse" onClick={() => void browse()}>
-                      {t("ssh.browse")}
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </>
-        ) : kind === "local" ? (
-          <label className="ssh-field">
-            <span>{t("sessions.shell")}</span>
-            <select value={shellId} onChange={(e) => setShellId(e.target.value)}>
-              {shells.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {shellLabel(s)}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-
-        {((kind === "ssh" && auth !== "keyboardInteractive" && auth !== "agent") ||
-          kind === "ftp") && (
-          <div className="ssh-field session-secret">
-            <label className="vault-check">
-              <input
-                type="checkbox"
-                checked={savePw}
-                onChange={(e) => setSavePw(e.target.checked)}
-              />
-              {secretLabel}
+              )}
+              {kind === "ssh" && (
+                <>
+                  <label className="ssh-field">
+                    <span>{t("ssh.user")}</span>
+                    <input
+                      value={user}
+                      onChange={(e) => setUser(e.target.value)}
+                      aria-invalid={bad("user")}
+                      spellCheck={false}
+                    />
+                  </label>
+                  <fieldset className="ssh-auth">
+                    <legend>{t("ssh.auth")}</legend>
+                    {(["password", "key", "agent", "keyboardInteractive"] as const).map((k) => (
+                      <label key={k}>
+                        <input
+                          type="radio"
+                          name={`${id}-auth`}
+                          checked={auth === k}
+                          onChange={() => setAuth(k)}
+                        />
+                        {t(`ssh.authKinds.${k}`)}
+                      </label>
+                    ))}
+                  </fieldset>
+                  {auth === "key" && (
+                    <div className="ssh-row">
+                      <label className="ssh-field grow">
+                        <span>{t("ssh.keyFile")}</span>
+                        <input
+                          value={keyPath}
+                          onChange={(e) => setKeyPath(e.target.value)}
+                          aria-invalid={bad("keyPath")}
+                          placeholder="C:\Users\...\.ssh\id_ed25519"
+                          spellCheck={false}
+                        />
+                      </label>
+                      <button type="button" className="ssh-browse" onClick={() => void browse()}>
+                        {t("ssh.browse")}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          ) : kind === "local" ? (
+            <label className="ssh-field">
+              <span>{t("sessions.shell")}</span>
+              <select value={shellId} onChange={(e) => setShellId(e.target.value)}>
+                {shells.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {shellLabel(s)}
+                  </option>
+                ))}
+              </select>
             </label>
-            {savePw &&
-              (vault?.unlocked ? (
-                <input
-                  ref={secretRef}
-                  type="password"
-                  autoComplete="off"
-                  aria-label={secretLabel}
-                  placeholder={
-                    draft.secret === "saved"
-                      ? t("sessions.secretSaved")
-                      : t("sessions.secretPlaceholder")
-                  }
-                />
-              ) : (
-                <p className="ssh-hint">
-                  {t("sessions.secretLocked")}{" "}
-                  <button type="button" className="link-button" onClick={() => setUnlocking(true)}>
-                    {t("vault.unlock")}
-                  </button>
-                </p>
-              ))}
-            {savePw && <p className="ssh-hint">{t("sessions.savePasswordHint")}</p>}
-          </div>
-        )}
+          ) : null}
 
-        <details
-          className="session-more"
-          open={Boolean(
-            draft.folder || draft.tags.length || ssh?.jumps?.length || ssh?.forwards?.length,
-          )}
-        >
-          <summary>{t("sessions.more")}</summary>
-          <label className="ssh-field">
-            <span>{t("sessions.folder")}</span>
-            <input
-              value={folder}
-              onChange={(e) => setFolder(e.target.value)}
-              list={`${id}-folders`}
-              placeholder={t("sessions.folderPlaceholder")}
-            />
-            <datalist id={`${id}-folders`}>
-              {folders.map((f) => (
-                <option key={f} value={f} />
-              ))}
-            </datalist>
-          </label>
-          <label className="ssh-field">
-            <span>{t("sessions.tags")}</span>
-            <input
-              value={tags}
-              onChange={(e) => setTags(e.target.value)}
-              placeholder={t("sessions.tagsPlaceholder")}
-            />
-          </label>
-          {kind !== "ftp" && (
-            <div className="session-color">
-              <span>{t("terminalColor.session")}</span>
-              <BackgroundPicker
-                value={color}
-                onChange={setColor}
-                noneLabel={t("terminalColor.useDefault")}
-              />
-            </div>
-          )}
-          {kind !== "ftp" && (
-            <label className="vault-check">
-              <input
-                type="checkbox"
-                checked={noHistory}
-                onChange={(e) => setNoHistory(e.target.checked)}
-              />
-              {t("history.noHistory")}
-            </label>
-          )}
-          {kind === "ssh" && (
-            <>
-              <JumpHosts value={jumps} onChange={setJumps} sessions={sessions} ownId={draft.id} />
-              <SavedForwards value={forwards} onChange={setForwards} />
+          {((kind === "ssh" && auth !== "keyboardInteractive" && auth !== "agent") ||
+            kind === "ftp") && (
+            <div className="ssh-field session-secret">
               <label className="vault-check">
                 <input
                   type="checkbox"
-                  checked={agentForward}
-                  onChange={(e) => setAgentForward(e.target.checked)}
+                  checked={savePw}
+                  onChange={(e) => setSavePw(e.target.checked)}
                 />
-                {t("agent.forward")}
+                {secretLabel}
               </label>
-              {agentForward && <p className="ssh-error">{t("agent.forwardWarning")}</p>}
-            </>
+              {savePw &&
+                (vault?.unlocked ? (
+                  <input
+                    ref={secretRef}
+                    type="password"
+                    autoComplete="off"
+                    aria-label={secretLabel}
+                    placeholder={
+                      draft.secret === "saved"
+                        ? t("sessions.secretSaved")
+                        : t("sessions.secretPlaceholder")
+                    }
+                  />
+                ) : (
+                  <p className="ssh-hint">
+                    {t("sessions.secretLocked")}{" "}
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => setUnlocking(true)}
+                    >
+                      {t("vault.unlock")}
+                    </button>
+                  </p>
+                ))}
+              {savePw && <p className="ssh-hint">{t("sessions.savePasswordHint")}</p>}
+            </div>
           )}
-          {kind === "ftp" && (
-            <label className="vault-check">
-              <input
-                type="checkbox"
-                checked={activeMode}
-                onChange={(e) => setActiveMode(e.target.checked)}
-              />
-              {t("files.activeMode")}
-            </label>
-          )}
-        </details>
 
+          <details
+            className="session-more"
+            open={Boolean(
+              draft.folder || draft.tags.length || ssh?.jumps?.length || ssh?.forwards?.length,
+            )}
+          >
+            <summary>{t("sessions.more")}</summary>
+            <label className="ssh-field">
+              <span>{t("sessions.folder")}</span>
+              <input
+                value={folder}
+                onChange={(e) => setFolder(e.target.value)}
+                list={`${id}-folders`}
+                placeholder={t("sessions.folderPlaceholder")}
+              />
+              <datalist id={`${id}-folders`}>
+                {folders.map((f) => (
+                  <option key={f} value={f} />
+                ))}
+              </datalist>
+            </label>
+            <label className="ssh-field">
+              <span>{t("sessions.tags")}</span>
+              <input
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
+                placeholder={t("sessions.tagsPlaceholder")}
+              />
+            </label>
+            {kind !== "ftp" && (
+              <div className="session-color">
+                <span>{t("terminalColor.session")}</span>
+                <BackgroundPicker
+                  value={color}
+                  onChange={setColor}
+                  noneLabel={t("terminalColor.useDefault")}
+                />
+              </div>
+            )}
+            {kind !== "ftp" && (
+              <label className="vault-check">
+                <input
+                  type="checkbox"
+                  checked={noHistory}
+                  onChange={(e) => setNoHistory(e.target.checked)}
+                />
+                {t("history.noHistory")}
+              </label>
+            )}
+            {kind === "ssh" && (
+              <>
+                <JumpHosts value={jumps} onChange={setJumps} sessions={sessions} ownId={draft.id} />
+                <SavedForwards value={forwards} onChange={setForwards} />
+                <label className="vault-check">
+                  <input
+                    type="checkbox"
+                    checked={agentForward}
+                    onChange={(e) => setAgentForward(e.target.checked)}
+                  />
+                  {t("agent.forward")}
+                </label>
+                {agentForward && <p className="ssh-error">{t("agent.forwardWarning")}</p>}
+              </>
+            )}
+            {kind === "ftp" && (
+              <label className="vault-check">
+                <input
+                  type="checkbox"
+                  checked={activeMode}
+                  onChange={(e) => setActiveMode(e.target.checked)}
+                />
+                {t("files.activeMode")}
+              </label>
+            )}
+          </details>
+        </div>
         {error && (
           <p className="ssh-error" role="alert">
             {error}

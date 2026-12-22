@@ -93,6 +93,17 @@ export function TerminalView({
   const fitRef = useRef<FitAddon | null>(null);
   const searchRef = useRef<SearchAddon | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "connecting" });
+  // The light on the tab: green when connected, red when not.
+  useEffect(() => {
+    updatePane(paneId, {
+      state:
+        status.kind === "running"
+          ? "connected"
+          : status.kind === "connecting" || status.kind === "plainWarning"
+            ? "connecting"
+            : "disconnected",
+    });
+  }, [paneId, status.kind]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [prompt, setPrompt] = useState<PromptRequest | null>(null);
   // The target object only changes identity when the pane is recreated, but

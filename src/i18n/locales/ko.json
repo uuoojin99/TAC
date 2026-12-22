@@ -114,7 +114,12 @@
     "renameLabel": "탭 이름",
     "duplicate": "탭 복제",
     "untitled": "터미널",
-    "none": "열린 탭이 없습니다."
+    "none": "열린 탭이 없습니다.",
+    "state": {
+      "connected": "연결됨",
+      "connecting": "연결 중",
+      "disconnected": "연결 끊김"
+    }
   },
   "confirm": {
     "title": "닫을까요?",

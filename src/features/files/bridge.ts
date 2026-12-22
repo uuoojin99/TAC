@@ -15,7 +15,11 @@ export interface PaneLink {
   send: ((text: string) => void) | null;
   /** The saved session id, when it came from one (history scope, snippets). */
   savedId?: string;
+  /** Connection state, for the light on the tab. */
+  state?: LinkState;
 }
+
+export type LinkState = "connecting" | "connected" | "disconnected";
 
 const panes = new Map<string, PaneLink>();
 const listeners = new Set<() => void>();
@@ -55,6 +59,20 @@ export function onOutput(paneId: string, listener: (text: string) => void): () =
   return () => {
     o.listeners.delete(listener);
   };
+}
+
+let version = 0;
+listeners.add(() => version++);
+
+/** Re-renders when any pane changes (the tab bar's status lights). */
+export function usePanesVersion(): number {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => version,
+  );
 }
 
 export function usePane(paneId: string | null): PaneLink | null {

@@ -31,7 +31,7 @@ import { SessionSidebar } from "../sessions/SessionSidebar";
 import { FilePanel } from "../files/FilePanel";
 import { FtpView } from "../files/FtpView";
 import { TransferConflict } from "../files/TransferList";
-import { getPane } from "../files/bridge";
+import { getPane, usePanesVersion } from "../files/bridge";
 import { SnippetPalette } from "../snippets/SnippetPalette";
 import { HistoryPalette } from "../snippets/HistoryPalette";
 import { snippetsFor, useSnippets, type Snippet } from "../snippets/api";
@@ -42,7 +42,7 @@ import { ForwardsDialog } from "../ssh/ForwardsDialog";
 import { KeyDialog } from "../ssh/KeyManager";
 import { pruneBroadcast, setBroadcast, useBroadcast } from "./broadcast";
 import "../snippets/snippets.css";
-import { TabBar } from "./TabBar";
+import { TabBar, type TabView } from "./TabBar";
 import { useCloseGuard } from "./useCloseGuard";
 import {
   activeTabOf,
@@ -317,11 +317,21 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
   };
 
   const activeTab = activeTabOf(state);
-  const tabViews = state.tabs.map((tab) => ({
-    id: tab.id,
-    title: tab.title ?? autoTitle(tab.activePane),
-    active: tab.id === state.activeTab,
-  }));
+  usePanesVersion();
+  const tabViews: TabView[] = state.tabs.map((tab) => {
+    const target = state.panes[tab.activePane]?.target ?? null;
+    const ids = paneIds(tab.root);
+    // Red if any pane of the tab lost its connection, else the active pane's.
+    const states = ids.map((id) => getPane(id)?.state);
+    const lit = states.includes("disconnected") ? "disconnected" : getPane(tab.activePane)?.state;
+    return {
+      id: tab.id,
+      title: tab.title ?? autoTitle(tab.activePane),
+      active: tab.id === state.activeTab,
+      kind: target ? target.kind : "new",
+      state: target && target.kind !== "ftp" ? lit : undefined,
+    };
+  });
 
   // Every pane of every tab, in creation order, so a pane's terminal is never
   // re-parented (that would restart its shell) when layouts change.

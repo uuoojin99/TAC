@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ShellInfo } from "../terminal/api";
+import { TabIcon, type TabKind } from "../../components/icons";
+import type { LinkState } from "../files/bridge";
 
 export interface TabView {
   id: string;
   title: string;
   active: boolean;
+  kind: TabKind;
+  /** Connection light; none for a new tab or a file tab. */
+  state?: LinkState;
 }
 
 interface Props {
@@ -104,8 +109,18 @@ export function TabBar(props: Props) {
             e.preventDefault();
             setMenu({ kind: "tab", tabId: tab.id, x: e.clientX, y: e.clientY });
           }}
-          title={tab.title}
+          title={tab.state ? `${tab.title} · ${t(`tabs.state.${tab.state}`)}` : tab.title}
         >
+          <span className="tab-icon">
+            <TabIcon kind={tab.kind} />
+            {tab.state && (
+              <span
+                className={`tab-light ${tab.state}`}
+                role="img"
+                aria-label={t(`tabs.state.${tab.state}`)}
+              />
+            )}
+          </span>
           {renaming === tab.id ? (
             <RenameInput
               initial={tab.title}

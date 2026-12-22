@@ -557,3 +557,74 @@
 .side-col > :last-child {
   min-height: 0;
 }
+
+.tab-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+
+.tab.active .tab-icon {
+  color: var(--accent);
+}
+
+.tab-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.tab-light {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--chrome);
+}
+
+.tab-light.connected {
+  background: #22c55e;
+}
+
+.tab-light.connecting {
+  background: #f59e0b;
+}
+
+.tab-light.disconnected {
+  background: #ef4444;
+}
+
+.drag-handle {
+  cursor: move;
+  user-select: none;
+}
+
+.dialog.session-editor {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 48px);
+}
+
+.dialog-body > * {
+  flex: none;
+}
+
+.dialog.session-editor > h2,
+.dialog.session-editor > .dialog-buttons,
+.dialog.session-editor > .ssh-error {
+  flex: none;
+}
+
+/* The fields scroll; the title and buttons stay put. */
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 -20px;
+  padding: 2px 20px 4px;
+  overflow-y: auto;
+}

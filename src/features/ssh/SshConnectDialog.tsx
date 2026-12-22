@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
+import { useDialogDrag } from "../../components/useDialogDrag";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { SshAuth, SshTarget } from "./api";
@@ -37,6 +38,7 @@ export function SshConnectDialog({ initial, onConnect, onCancel }: Props) {
     if (typeof picked === "string") setKeyPath(picked);
   };
 
+  const drag = useDialogDrag();
   const invalid = (field: string) => (error?.field === field ? true : undefined);
 
   return (
@@ -46,6 +48,7 @@ export function SshConnectDialog({ initial, onConnect, onCancel }: Props) {
     >
       <form
         className="dialog ssh-connect"
+        style={drag.style}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
@@ -57,7 +60,9 @@ export function SshConnectDialog({ initial, onConnect, onCancel }: Props) {
           }
         }}
       >
-        <h2 id={`${id}-title`}>{t("ssh.connectTitle")}</h2>
+        <h2 id={`${id}-title`} {...drag.handle}>
+          {t("ssh.connectTitle")}
+        </h2>
         <div className="ssh-row">
           <label className="ssh-field grow">
             <span>{t("ssh.host")}</span>

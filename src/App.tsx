@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useDialogDrag } from "./components/useDialogDrag";
 import { useTranslation } from "react-i18next";
 import { KeybindingSettings } from "./features/keybindings/KeybindingSettings";
 import { LanguageSelect } from "./features/settings/LanguageSelect";
@@ -106,6 +107,7 @@ export function App() {
   const shellLabel = (s: ShellInfo) => t(`shells.${s.kind}`, { distro: s.distro ?? "" });
 
   const appearance = useAppearance();
+  const settingsDrag = useDialogDrag();
   const themeButton = (
     <button
       type="button"
@@ -167,13 +169,17 @@ export function App() {
           >
             <div
               className="settings"
+              style={settingsDrag.style}
               role="dialog"
               aria-modal="true"
               aria-labelledby="settings-title"
               ref={settingsRef}
               tabIndex={-1}
             >
-              <div className="settings-head">
+              <div
+                className="settings-head drag-handle"
+                onPointerDown={settingsDrag.handle.onPointerDown}
+              >
                 <h2 id="settings-title">{t("settings.title")}</h2>
                 <button
                   type="button"
