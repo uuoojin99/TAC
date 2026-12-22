@@ -43,6 +43,10 @@ pub enum ErrorCode {
     FileUnsupported,
     FileFailed,
     TlsFailed,
+    NoAgent,
+    JumpFailed,
+    ForwardFailed,
+    KeyExists,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

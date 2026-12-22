@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::ssh::{validate_target, AuthInput};
 use crate::files::ftp::FtpTarget;
+use crate::transport::forward::{ForwardSpec, MAX_FORWARDS};
 use crate::transport::serial::SerialSettings;
+use crate::transport::ssh::MAX_JUMPS;
 use crate::transport::telnet::TelnetTarget;
 use crate::vault::crypto;
 
@@ -23,6 +25,34 @@ const MAX_FOLDER_DEPTH: usize = 8;
 const MAX_SEGMENT: usize = 64;
 const MAX_TAGS: usize = 16;
 const MAX_TAG: usize = 32;
+
+/// SSH extras, kept out of the JSON when unused.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SshOptions {
+    /// Saved SSH sessions to go through first, in order (ProxyJump).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jumps: Vec<String>,
+    /// Forwards started with the session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forwards: Vec<ForwardSpec>,
+    /// Lets the server use this PC's SSH agent. Off unless chosen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent_forward: bool,
+}
+
+impl SshOptions {
+    pub fn validate(&self) -> Result<(), StoreError> {
+        if self.jumps.len() > MAX_JUMPS || self.jumps.iter().any(|j| j.is_empty() || j.len() > 64) {
+            return Err(StoreError::Invalid("jumps"));
+        }
+        if self.forwards.len() > MAX_FORWARDS || self.forwards.iter().any(|f| f.validate().is_err())
+        {
+            return Err(StoreError::Invalid("forwards"));
+        }
+        Ok(())
+    }
+}
 
 /// What a session connects to. Same shape as the frontend's `SessionTarget`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +70,8 @@ pub enum Target {
         port: u16,
         user: String,
         auth: AuthInput,
+        #[serde(flatten, default)]
+        options: SshOptions,
     },
     Telnet {
         host: String,
@@ -180,14 +212,17 @@ pub fn validate_target_input(target: &Target) -> Result<Target, StoreError> {
             port,
             user,
             auth,
+            options,
         } => {
             validate_target(host, *port, user, auth.clone())
                 .map_err(|_| StoreError::Invalid("target"))?;
+            options.validate()?;
             Ok(Target::Ssh {
                 host: host.trim().to_owned(),
                 port: *port,
                 user: user.clone(),
                 auth: auth.clone(),
+                options: options.clone(),
             })
         }
         Target::Telnet { host, port } => {
@@ -472,6 +507,7 @@ mod tests {
             port: 22,
             user: "root".into(),
             auth: AuthInput::Password,
+            options: Default::default(),
         }
     }
 

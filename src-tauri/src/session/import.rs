@@ -151,6 +151,7 @@ pub fn parse_ssh_config(text: &str, home: Option<&Path>) -> Vec<SessionInput> {
                         Some(path) => AuthInput::Key { path: path.clone() },
                         None => AuthInput::Password,
                     },
+                    options: Default::default(),
                 },
             });
         }
@@ -242,6 +243,7 @@ pub fn putty_session(v: &PuttyValues) -> Option<SessionInput> {
             port,
             user,
             auth,
+            options: Default::default(),
         },
     })
 }
@@ -293,6 +295,7 @@ mod tests {
                 port,
                 user,
                 auth,
+                ..
             } => (host.clone(), *port, user.clone(), auth.clone()),
             _ => panic!("not ssh"),
         }

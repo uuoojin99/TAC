@@ -14,14 +14,15 @@ use tauri::{AppHandle, Manager, State};
 use tokio::sync::oneshot;
 use zeroize::Zeroizing;
 
+use super::forward::Forwards;
 use super::sessions::SharedStore;
 use super::terminal::{validate_size, ChannelSink};
 use super::vault::SharedVault;
 use crate::error::{AppError, ErrorCode};
-use crate::session::store::{secret_id, Target};
+use crate::session::store::{secret_id, SshOptions, Target};
 use crate::session::{SessionEvent, SessionManager};
 use crate::transport::ssh::{
-    self, PromptAnswer, Prompter, SshAuth, SshError, SshPrompt, SshTarget,
+    self, ConnectOptions, Hop, PromptAnswer, Prompter, SshAuth, SshError, SshPrompt, SshTarget,
 };
 
 /// How long a question may stay unanswered before the connection gives up.
@@ -158,6 +159,7 @@ pub enum AuthInput {
     Password,
     Key { path: String },
     KeyboardInteractive,
+    Agent,
 }
 
 pub fn validate_target(
@@ -169,6 +171,7 @@ pub fn validate_target(
     let auth = match auth {
         AuthInput::Password => SshAuth::Password,
         AuthInput::KeyboardInteractive => SshAuth::KeyboardInteractive,
+        AuthInput::Agent => SshAuth::Agent,
         AuthInput::Key { path } => SshAuth::Key {
             path: PathBuf::from(path),
         },
@@ -193,8 +196,68 @@ impl From<SshError> for AppError {
             SshError::Key(d) => Self::with_detail(ErrorCode::KeyFailed, d),
             SshError::Cancelled => Self::new(ErrorCode::Cancelled),
             SshError::Protocol(d) => Self::with_detail(ErrorCode::ProtocolError, d),
+            SshError::NoAgent => Self::new(ErrorCode::NoAgent),
+            SshError::Jump { host, detail } => {
+                Self::with_detail(ErrorCode::JumpFailed, format!("{host}: {detail}"))
+            }
         }
     }
+}
+
+/// A prompter that answers the first secret question with `saved`, if any.
+fn prompter_for(
+    prompts: &PromptBroker,
+    on_prompt: &Channel<PromptRequest>,
+    saved: Option<Zeroizing<String>>,
+) -> Arc<dyn Prompter> {
+    match saved {
+        Some(secret) => Arc::new(SavedSecretPrompter {
+            inner: prompts.prompter(on_prompt.clone()),
+            secret: Mutex::new(Some(secret)),
+        }),
+        None => Arc::new(prompts.prompter(on_prompt.clone())),
+    }
+}
+
+/// The jump hosts of a connection: saved SSH sessions, each with its own
+/// saved secret.
+fn jump_hops(
+    store: &SharedStore,
+    vault: &SharedVault,
+    prompts: &PromptBroker,
+    on_prompt: &Channel<PromptRequest>,
+    jumps: &[String],
+    own: Option<&str>,
+) -> Result<Vec<Hop>, AppError> {
+    if jumps.len() > ssh::MAX_JUMPS {
+        return Err(AppError::with_detail(ErrorCode::InvalidInput, "jumps"));
+    }
+    let mut seen = std::collections::HashSet::new();
+    jumps
+        .iter()
+        .map(|id| {
+            if Some(id.as_str()) == own || !seen.insert(id.clone()) {
+                return Err(AppError::with_detail(ErrorCode::InvalidInput, "jumps"));
+            }
+            let saved = store
+                .get(id)
+                .ok_or_else(|| AppError::with_detail(ErrorCode::NotFound, "jump"))?;
+            let Target::Ssh {
+                host,
+                port,
+                user,
+                auth,
+                ..
+            } = saved.target
+            else {
+                return Err(AppError::with_detail(ErrorCode::InvalidInput, "jumps"));
+            };
+            Ok(Hop {
+                target: validate_target(&host, port, &user, auth)?,
+                prompter: prompter_for(prompts, on_prompt, vault.secret(&secret_id(id))),
+            })
+        })
+        .collect()
 }
 
 #[allow(clippy::too_many_arguments)] // each argument is one Tauri command parameter
@@ -206,11 +269,13 @@ pub async fn ssh_open(
     store: State<'_, SharedStore>,
     vault: State<'_, SharedVault>,
     connections: State<'_, SshConnections>,
+    forwards: State<'_, Forwards>,
     session_id: Option<String>,
     host: String,
     port: u16,
     user: String,
     auth: AuthInput,
+    options: Option<SshOptions>,
     cols: u16,
     rows: u16,
     on_data: Channel<Response>,
@@ -219,6 +284,8 @@ pub async fn ssh_open(
 ) -> Result<u32, AppError> {
     let size = validate_size(cols, rows)?;
     let target = validate_target(&host, port, &user, auth.clone())?;
+    let options = options.unwrap_or_default();
+    options.validate()?;
     // A saved session must exist; its saved secret is used if the vault is open.
     let saved_secret = match &session_id {
         Some(id) => {
@@ -229,20 +296,26 @@ pub async fn ssh_open(
         }
         None => None,
     };
+    let jumps = jump_hops(
+        &store,
+        &vault,
+        &prompts,
+        &on_prompt,
+        &options.jumps,
+        session_id.as_deref(),
+    )?;
     let known_hosts = app
         .path()
         .app_data_dir()
         .map_err(|e| AppError::with_detail(ErrorCode::KnownHostsFailed, e.to_string()))?
         .join("known_hosts");
-    let prompter: Arc<dyn Prompter> = match saved_secret {
-        Some(secret) => Arc::new(SavedSecretPrompter {
-            inner: prompts.prompter(on_prompt),
-            secret: Mutex::new(Some(secret)),
-        }),
-        None => Arc::new(prompts.prompter(on_prompt)),
+    let prompter = prompter_for(&prompts, &on_prompt, saved_secret);
+    tracing::info!(host = %target.host(), port = target.port(), jumps = jumps.len(), "ssh connecting");
+    let connect = ConnectOptions {
+        jumps,
+        agent_forward: options.agent_forward,
     };
-    tracing::info!(host = %target.host(), port = target.port(), "ssh connecting");
-    let (handle, connection) = ssh::connect(&target, size, &known_hosts, prompter)
+    let (handle, connection) = ssh::connect(&target, size, &known_hosts, prompter, connect)
         .await
         .map_err(|e| {
             tracing::info!(host = %target.host(), error = %e, "ssh connect failed");
@@ -255,7 +328,11 @@ pub async fn ssh_open(
             events: on_event,
         },
     )?;
-    connections.insert(id, connection);
+    connections.insert(id, connection.clone());
+    // Saved forwards start now; one that fails shows in the forward list.
+    for spec in &options.forwards {
+        let _ = forwards.start(id, &connection, spec.clone()).await;
+    }
     tracing::info!(session = id, host = %target.host(), "ssh session opened");
     // Remember where we went: saved sessions get a "last used" time, quick
     // connections go to the recent list. Failing to record this is harmless.
@@ -266,6 +343,7 @@ pub async fn ssh_open(
             port,
             user,
             auth,
+            options: SshOptions::default(),
         }),
     };
     Ok(id)

@@ -139,9 +139,11 @@ pub async fn terminal_ack(
 pub async fn terminal_close(
     sessions: State<'_, SessionManager>,
     connections: State<'_, super::ssh::SshConnections>,
+    forwards: State<'_, super::forward::Forwards>,
     session_id: u32,
 ) -> Result<(), AppError> {
     connections.remove(session_id);
+    forwards.stop_all(session_id);
     let transport = sessions.remove(session_id)?;
     transport.close().await?;
     tracing::info!(session = session_id, "terminal closed");

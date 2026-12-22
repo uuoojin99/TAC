@@ -30,12 +30,18 @@ const MAX_ATTEMPTS: u32 = 3;
 /// Rounds of keyboard-interactive questions before giving up.
 const MAX_KI_ROUNDS: u32 = 10;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+/// Agent keys offered before giving up (servers allow about six attempts).
+const MAX_AGENT_KEYS: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SshAuth {
     Password,
-    Key { path: PathBuf },
+    Key {
+        path: PathBuf,
+    },
     KeyboardInteractive,
+    /// Keys held by the SSH agent (Windows OpenSSH or Pageant).
+    Agent,
 }
 
 /// Where to connect. Built only through [`SshTarget::new`], which validates.
@@ -162,6 +168,11 @@ pub enum SshError {
     Cancelled,
     #[error("protocol error: {0}")]
     Protocol(String),
+    #[error("no ssh agent is running")]
+    NoAgent,
+    /// A jump host could not reach the next host.
+    #[error("jump host {host} could not reach the next host: {detail}")]
+    Jump { host: String, detail: String },
 }
 
 impl From<russh::Error> for SshError {
@@ -185,6 +196,16 @@ struct Handler {
     known_hosts: PathBuf,
     prompter: Arc<dyn Prompter>,
     outcome: Arc<Mutex<Option<HostKeyOutcome>>>,
+    shared: Arc<Shared>,
+}
+
+/// What the connection's handler shares with the rest of the app.
+#[derive(Default)]
+pub(crate) struct Shared {
+    /// Remote forwards: (address, port) on the server → where to connect here.
+    pub remote: Mutex<std::collections::HashMap<(String, u32), (String, u16)>>,
+    /// Whether the server may use our agent (off unless the session asks).
+    pub agent_forward: bool,
 }
 
 impl Handler {
@@ -242,6 +263,62 @@ impl client::Handler for Handler {
             Err(e) => self.fail(HostKeyOutcome::StoreFailed(e.to_string())),
         }
     }
+
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: russh::Channel<client::Msg>,
+        connected_address: &str,
+        connected_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        let to = self
+            .shared
+            .remote
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&(connected_address.to_owned(), connected_port))
+            .cloned();
+        let Some((host, port)) = to else {
+            // Not one we asked for.
+            drop(reply);
+            return Ok(());
+        };
+        reply.accept().await;
+        tokio::spawn(async move {
+            match tokio::net::TcpStream::connect((host.as_str(), port)).await {
+                Ok(mut local) => {
+                    let mut remote = channel.into_stream();
+                    let _ = tokio::io::copy_bidirectional(&mut remote, &mut local).await;
+                }
+                Err(e) => tracing::info!(error = %e, "remote forward: local connect failed"),
+            }
+        });
+        Ok(())
+    }
+
+    async fn server_channel_open_agent_forward(
+        &mut self,
+        channel: russh::Channel<client::Msg>,
+        reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        if !self.shared.agent_forward {
+            drop(reply);
+            return Ok(());
+        }
+        reply.accept().await;
+        tokio::spawn(async move {
+            if let Ok(agent) = super::agent::connect().await {
+                let mut local = agent.into_inner();
+                let mut remote = channel.into_stream();
+                let _ = tokio::io::copy_bidirectional(&mut remote, &mut local).await;
+            }
+        });
+        Ok(())
+    }
 }
 
 /// An authenticated SSH connection that more channels can be opened on
@@ -249,11 +326,74 @@ impl client::Handler for Handler {
 #[derive(Clone)]
 pub struct SshConnection {
     handle: Arc<client::Handle<Handler>>,
+    shared: Arc<Shared>,
 }
 
 impl SshConnection {
     pub fn is_closed(&self) -> bool {
         self.handle.is_closed()
+    }
+
+    /// Opens a connection from the server to `host:port` (local and SOCKS forwards).
+    pub async fn direct_tcpip(
+        &self,
+        host: &str,
+        port: u16,
+        from: std::net::SocketAddr,
+    ) -> Result<russh::ChannelStream<client::Msg>, SshError> {
+        let channel = self
+            .handle
+            .channel_open_direct_tcpip(
+                host,
+                u32::from(port),
+                from.ip().to_string(),
+                u32::from(from.port()),
+            )
+            .await?;
+        Ok(channel.into_stream())
+    }
+
+    /// Asks the server to listen on `address:port` and send connections to
+    /// `to` here. Returns the port the server listens on.
+    pub async fn remote_forward(
+        &self,
+        address: &str,
+        port: u16,
+        to: (String, u16),
+    ) -> Result<u32, SshError> {
+        let key = (address.to_owned(), u32::from(port));
+        self.shared
+            .remote
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key.clone(), to.clone());
+        match self.handle.tcpip_forward(address, u32::from(port)).await {
+            Ok(bound) => {
+                if bound != key.1 && bound != 0 {
+                    let mut map = self.shared.remote.lock().unwrap_or_else(|e| e.into_inner());
+                    map.remove(&key);
+                    map.insert((address.to_owned(), bound), to);
+                }
+                Ok(if bound == 0 { key.1 } else { bound })
+            }
+            Err(e) => {
+                self.shared
+                    .remote
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&key);
+                Err(e.into())
+            }
+        }
+    }
+
+    pub async fn cancel_remote_forward(&self, address: &str, port: u32) {
+        self.shared
+            .remote
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&(address.to_owned(), port));
+        let _ = self.handle.cancel_tcpip_forward(address, port).await;
     }
 
     /// Opens a channel running a subsystem (such as `sftp`) and returns it as a byte stream.
@@ -344,41 +484,57 @@ async fn wait_accepted(channel: &mut russh::Channel<client::Msg>) -> Result<(), 
         .map_err(|_| SshError::Timeout)?
 }
 
-/// Connects, authenticates and starts an interactive shell.
-pub async fn connect(
-    target: &SshTarget,
-    size: TermSize,
-    known_hosts: &Path,
-    prompter: Arc<dyn Prompter>,
-) -> Result<(TransportHandle, SshConnection), SshError> {
-    let config = Arc::new(client::Config {
+/// A jump host on the way to the target, with who answers its questions.
+pub struct Hop {
+    pub target: SshTarget,
+    pub prompter: Arc<dyn Prompter>,
+}
+
+#[derive(Default)]
+pub struct ConnectOptions {
+    /// Hosts to go through, first one first (ProxyJump).
+    pub jumps: Vec<Hop>,
+    /// Lets the server use our agent. Off by default.
+    pub agent_forward: bool,
+}
+
+/// Most jump hosts in a row.
+pub const MAX_JUMPS: usize = 5;
+
+fn client_config() -> Arc<client::Config> {
+    Arc::new(client::Config {
         keepalive_interval: Some(Duration::from_secs(30)),
         keepalive_max: 3,
         nodelay: true,
         ..Default::default()
-    });
+    })
+}
+
+/// Key exchange and host key check over `stream`.
+async fn handshake<R>(
+    stream: R,
+    target: &SshTarget,
+    known_hosts: &Path,
+    prompter: Arc<dyn Prompter>,
+    shared: Arc<Shared>,
+) -> Result<client::Handle<Handler>, SshError>
+where
+    R: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
     let outcome = Arc::new(Mutex::new(None));
     let handler = Handler {
         host: target.host.clone(),
         port: target.port,
         known_hosts: known_hosts.to_owned(),
-        prompter: prompter.clone(),
+        prompter,
         outcome: outcome.clone(),
+        shared,
     };
-
-    // The timeout covers TCP and key exchange, but not the time the user
-    // spends on the host key question.
-    let addr = (target.host.clone(), target.port);
-    let tcp = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(addr))
-        .await
-        .map_err(|_| SshError::Timeout)?
-        .map_err(|e| SshError::Connect(e.to_string()))?;
-    let connected = client::connect_stream(config, tcp, handler).await;
-    let mut session = match connected {
-        Ok(s) => s,
+    match client::connect_stream(client_config(), stream, handler).await {
+        Ok(s) => Ok(s),
         Err(e) => {
             let reason = outcome.lock().unwrap_or_else(|e| e.into_inner()).take();
-            return Err(match reason {
+            Err(match reason {
                 Some(HostKeyOutcome::Changed { fingerprint, line }) => {
                     SshError::HostKeyChanged { fingerprint, line }
                 }
@@ -386,13 +542,91 @@ pub async fn connect(
                 Some(HostKeyOutcome::Cancelled) => SshError::Cancelled,
                 Some(HostKeyOutcome::StoreFailed(d)) => SshError::KnownHosts(d),
                 None => SshError::Connect(e.to_string()),
-            });
+            })
         }
-    };
+    }
+}
 
-    authenticate(&mut session, target, prompter.as_ref()).await?;
+/// Connects (through any jump hosts), authenticates and starts an interactive shell.
+pub async fn connect(
+    target: &SshTarget,
+    size: TermSize,
+    known_hosts: &Path,
+    prompter: Arc<dyn Prompter>,
+    options: ConnectOptions,
+) -> Result<(TransportHandle, SshConnection), SshError> {
+    if options.jumps.len() > MAX_JUMPS {
+        return Err(SshError::Connect("too many jump hosts".into()));
+    }
+    let shared = Arc::new(Shared {
+        agent_forward: options.agent_forward,
+        ..Default::default()
+    });
+    let mut hops: Vec<(SshTarget, Arc<dyn Prompter>)> = options
+        .jumps
+        .into_iter()
+        .map(|h| (h.target, h.prompter))
+        .collect();
+    hops.push((target.clone(), prompter));
+
+    // Every hop but the last stays open under the next one.
+    let mut via: Vec<Arc<client::Handle<Handler>>> = Vec::new();
+    let mut session = None;
+    for (i, (hop, hop_prompter)) in hops.iter().enumerate() {
+        let last = i + 1 == hops.len();
+        let hop_shared = if last { shared.clone() } else { Arc::default() };
+        let mut handle = match via.last() {
+            None => {
+                // The timeout covers TCP and key exchange, but not the time
+                // the user spends on the host key question.
+                let addr = (hop.host.clone(), hop.port);
+                let tcp =
+                    tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(addr))
+                        .await
+                        .map_err(|_| SshError::Timeout)?
+                        .map_err(|e| SshError::Connect(e.to_string()))?;
+                handshake(tcp, hop, known_hosts, hop_prompter.clone(), hop_shared).await?
+            }
+            Some(previous) => {
+                let jump = &hops[i - 1].0;
+                let open = previous.channel_open_direct_tcpip(
+                    hop.host.clone(),
+                    u32::from(hop.port),
+                    "127.0.0.1",
+                    0,
+                );
+                let channel = tokio::time::timeout(CONNECT_TIMEOUT, open)
+                    .await
+                    .map_err(|_| SshError::Timeout)?
+                    .map_err(|e| SshError::Jump {
+                        host: jump.host.clone(),
+                        detail: e.to_string(),
+                    })?;
+                handshake(
+                    channel.into_stream(),
+                    hop,
+                    known_hosts,
+                    hop_prompter.clone(),
+                    hop_shared,
+                )
+                .await?
+            }
+        };
+        authenticate(&mut handle, hop, hop_prompter.as_ref()).await?;
+        if last {
+            session = Some(handle);
+        } else {
+            tracing::info!(host = %hop.host, port = hop.port, "jump host connected");
+            via.push(Arc::new(handle));
+        }
+    }
+    let session = session.expect("the target is the last hop");
 
     let channel = session.channel_open_session().await?;
+    if shared.agent_forward {
+        // Best effort: the shell still starts if the server refuses.
+        let _ = channel.agent_forward(false).await;
+    }
     channel
         .request_pty(
             false,
@@ -405,15 +639,16 @@ pub async fn connect(
         )
         .await?;
     channel.request_shell(false).await?;
-    tracing::info!(host = %target.host, port = target.port, "ssh shell started");
+    tracing::info!(host = %target.host, port = target.port, jumps = via.len(), "ssh shell started");
 
     let (events_tx, events) = mpsc::channel(64);
     let (commands, commands_rx) = mpsc::channel(64);
     let session = Arc::new(session);
     let connection = SshConnection {
         handle: session.clone(),
+        shared,
     };
-    tokio::spawn(run(session, channel, commands_rx, events_tx));
+    tokio::spawn(run(session, via, channel, commands_rx, events_tx));
     Ok((
         TransportHandle {
             transport: Box::new(SshTransport { commands }),
@@ -462,6 +697,33 @@ async fn authenticate(
             } else {
                 Err(SshError::AuthFailed)
             }
+        }
+        SshAuth::Agent => {
+            let mut agent = super::agent::connect()
+                .await
+                .map_err(|_| SshError::NoAgent)?;
+            let identities = agent
+                .request_identities()
+                .await
+                .map_err(|e| SshError::Key(e.to_string()))?;
+            let hash = session.best_supported_rsa_hash().await?.flatten();
+            // Servers allow only a few attempts; try the first keys only.
+            for identity in identities.into_iter().take(MAX_AGENT_KEYS) {
+                let key = identity.public_key().into_owned();
+                match session
+                    .authenticate_publickey_with(user, key, hash, &mut agent)
+                    .await
+                {
+                    Ok(r) if r.success() => return Ok(()),
+                    Ok(_) => {}
+                    // The agent refused to sign with this key: try the next.
+                    Err(russh::AgentAuthError::Key(_)) => {}
+                    Err(russh::AgentAuthError::Send(_)) => {
+                        return Err(SshError::Protocol("connection closed".into()))
+                    }
+                }
+            }
+            Err(SshError::AuthFailed)
         }
         SshAuth::KeyboardInteractive => {
             let mut response = session
@@ -598,6 +860,7 @@ impl TerminalTransport for SshTransport {
 /// Moves bytes between the SSH channel and the session until either side ends.
 async fn run(
     session: Arc<client::Handle<Handler>>,
+    via: Vec<Arc<client::Handle<Handler>>>,
     channel: russh::Channel<client::Msg>,
     mut commands: mpsc::Receiver<Command>,
     events: mpsc::Sender<TransportEvent>,
@@ -645,6 +908,9 @@ async fn run(
     let _ = session
         .disconnect(Disconnect::ByApplication, "", "en")
         .await;
+    for hop in via.iter().rev() {
+        let _ = hop.disconnect(Disconnect::ByApplication, "", "en").await;
+    }
     tracing::info!("ssh session ended");
 }
 

@@ -90,6 +90,7 @@ mod tests {
                     port: 22,
                     user: "u".into(),
                     auth: AuthInput::Password,
+                    options: Default::default(),
                 },
                 last_used: None,
                 no_history: false,

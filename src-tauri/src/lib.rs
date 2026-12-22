@@ -32,6 +32,7 @@ pub fn run() {
         .manage(PromptBroker::default())
         .manage(ssh::SshConnections::default())
         .manage(commands::files::FileSessions::default())
+        .manage(commands::forward::Forwards::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -56,6 +57,12 @@ pub fn run() {
             ssh::ssh_open,
             ssh::ssh_prompt_answer,
             ssh::ssh_prompt_cancel,
+            commands::forward::ssh_forward_list,
+            commands::forward::ssh_forward_add,
+            commands::forward::ssh_forward_remove,
+            commands::forward::keys_list,
+            commands::forward::keys_generate,
+            commands::forward::keys_install,
             commands::history::history_add,
             commands::history::history_search,
             commands::history::history_suggest,

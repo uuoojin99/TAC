@@ -6,6 +6,9 @@
 //! the UI only see this trait, so adding a protocol means adding an
 //! implementation here and nothing else.
 
+pub mod agent;
+pub mod forward;
+pub mod keys;
 pub mod local;
 pub mod serial;
 pub mod shells;
