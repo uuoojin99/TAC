@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { describeError } from "../terminal/errors";
+import { describeError, errorHint } from "../terminal/errors";
 import { forwardLabel, forwardsApi, type ForwardInfo } from "./api";
 import { FORWARD_KIND_LABEL } from "./labels";
 import { ForwardForm } from "./SshExtras";
@@ -63,7 +63,11 @@ export function ForwardsDialog({ session, title, onClose }: Props) {
                     <span>
                       {t(FORWARD_KIND_LABEL[f.spec.kind])} · {forwardLabel(f.spec)}
                       {f.error && (
-                        <em role="alert"> {t("forwards.failed", { reason: f.error })}</em>
+                        <em role="alert">
+                          {" "}
+                          {t("forwards.failed", { reason: f.error })}
+                          {errorHint(f.error) && ` ${t(`errorHints.${errorHint(f.error)!}`)}`}
+                        </em>
                       )}
                     </span>
                     <button
