@@ -23,7 +23,7 @@ import { describeError } from "./errors";
 import { AckBatcher, InputQueue } from "./flow";
 import { CTRL_V, isLiteralCtrlV } from "./keys";
 import { SearchBar } from "./SearchBar";
-import { useTerminalSettings } from "./settings";
+import { getTerminalSettings, updateTerminalSettings, useTerminalSettings } from "./settings";
 import { THEMES } from "./themes";
 import "./terminal.css";
 
@@ -427,6 +427,7 @@ export function TerminalView({
       });
       term.loadAddon(addon);
       webgl = addon;
+      term.refresh(0, term.rows - 1);
     } catch {
       // No WebGL: xterm keeps its DOM renderer.
     }
@@ -435,6 +436,22 @@ export function TerminalView({
       if (webgl && termRef.current === term) webgl.dispose();
     };
   }, [visible, generation, targetKey]);
+
+  // Ctrl+wheel changes the font size (for every terminal, and remembered).
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || e.deltaY === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const size = getTerminalSettings().fontSize + (e.deltaY < 0 ? 1 : -1);
+      updateTerminalSettings({ fontSize: size });
+    };
+    // Capture and not passive: xterm would scroll, the web view would zoom.
+    host.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    return () => host.removeEventListener("wheel", onWheel, { capture: true });
+  }, []);
 
   // Take keyboard focus when this pane becomes the active one.
   useEffect(() => {
@@ -558,7 +575,7 @@ export function TerminalView({
           onPaste={() => void pasteClipboard()}
           onSearch={() => setSearchOpen(true)}
           extra={[
-            ...(["snippets", "history"] as const).map((c) => ({
+            ...(["splitRight", "splitDown", "snippets", "history"] as const).map((c) => ({
               label: t(`keybindings.commands.${c}`),
               chord: bindings[c],
               onClick: () => onCommand(c),

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KeybindingSettings } from "./features/keybindings/KeybindingSettings";
 import { LanguageSelect } from "./features/settings/LanguageSelect";
@@ -49,6 +49,22 @@ export function App() {
   const [defaultShell, setDefaultShell] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [section, setSection] = useState<Section>("general");
+  const settingsRef = useRef<HTMLDivElement>(null);
+
+  // The settings window: focus it when it opens, Escape closes it.
+  useEffect(() => {
+    if (!settingsOpen) return;
+    settingsRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // A dialog opened from the settings (unlock, key) closes first.
+      if (document.querySelectorAll('[aria-modal="true"]').length > 1) return;
+      e.preventDefault();
+      setSettingsOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [settingsOpen]);
 
   useEffect(() => {
     document.title = t("app.title");
@@ -90,10 +106,10 @@ export function App() {
     <button
       type="button"
       className="toolbar-button"
-      aria-expanded={settingsOpen}
-      onClick={() => setSettingsOpen((o) => !o)}
+      aria-haspopup="dialog"
+      onClick={() => setSettingsOpen(true)}
     >
-      {settingsOpen ? t("toolbar.closeSettings") : t("toolbar.settings")}
+      {t("toolbar.settings")}
     </button>
   );
 
@@ -130,91 +146,125 @@ export function App() {
           )}
         </main>
         {settingsOpen && (
-          <aside className="settings" aria-labelledby="settings-title">
-            <h2 id="settings-title">{t("settings.title")}</h2>
-            <div className="settings-tabs" role="tablist" aria-label={t("settings.title")}>
-              {SECTIONS.map((id) => (
+          <div
+            className="dialog-backdrop settings-backdrop"
+            onPointerDown={(e) => e.target === e.currentTarget && setSettingsOpen(false)}
+          >
+            <div
+              className="settings"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="settings-title"
+              ref={settingsRef}
+              tabIndex={-1}
+            >
+              <div className="settings-head">
+                <h2 id="settings-title">{t("settings.title")}</h2>
                 <button
-                  key={id}
                   type="button"
-                  role="tab"
-                  id={`settings-tab-${id}`}
-                  aria-selected={section === id}
-                  aria-controls="settings-section"
-                  onClick={() => setSection(id)}
+                  className="settings-close"
+                  aria-label={t("toolbar.closeSettings")}
+                  title={t("toolbar.closeSettings")}
+                  onClick={() => setSettingsOpen(false)}
                 >
-                  {t(`settings.sections.${id}`)}
+                  ×
                 </button>
-              ))}
-            </div>
-            <div id="settings-section" role="tabpanel" aria-labelledby={`settings-tab-${section}`}>
-              {section === "general" && (
-                <>
-                  <LanguageSelect />
-                  <h3>{t("updates.title")}</h3>
-                  <UpdateSettings />
-                </>
-              )}
-              {section === "terminal" && (
-                <>
-                  <h3>{t("settings.terminal.title")}</h3>
-                  {shells.state === "ready" && shells.list.length > 0 && (
-                    <div className="field">
-                      <label htmlFor={defaultShellSelectId}>
-                        {t("settings.terminal.defaultShell")}
-                      </label>
-                      <select
-                        id={defaultShellSelectId}
-                        value={defaultShell ?? ""}
-                        onChange={(e) => chooseDefaultShell(e.target.value)}
-                      >
-                        {shells.list.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {shellLabel(s)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+              </div>
+              <div className="settings-layout">
+                <div
+                  className="settings-tabs"
+                  role="tablist"
+                  aria-orientation="vertical"
+                  aria-label={t("settings.title")}
+                >
+                  {SECTIONS.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      id={`settings-tab-${id}`}
+                      aria-selected={section === id}
+                      aria-controls="settings-section"
+                      onClick={() => setSection(id)}
+                    >
+                      {t(`settings.sections.${id}`)}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  id="settings-section"
+                  role="tabpanel"
+                  aria-labelledby={`settings-tab-${section}`}
+                >
+                  {section === "general" && (
+                    <>
+                      <LanguageSelect />
+                      <h3>{t("updates.title")}</h3>
+                      <UpdateSettings />
+                    </>
                   )}
-                  <TerminalSettingsForm />
-                  <h3>{t("history.settingsTitle")}</h3>
-                  <HistorySettings />
-                </>
-              )}
-              {section === "shortcuts" && (
-                <>
-                  <h3>{t("keybindings.title")}</h3>
-                  <KeybindingSettings />
-                </>
-              )}
-              {section === "security" && (
-                <>
-                  <h3>{t("vault.title")}</h3>
-                  <VaultSettings />
-                  <h3>{t("keys.title")}</h3>
-                  <KeyManager />
-                </>
-              )}
-              {section === "files" && (
-                <>
-                  <h3>{t("files.queueTitle")}</h3>
-                  <QueueSettings />
-                </>
-              )}
-              {section === "backup" && (
-                <>
-                  <h3>{t("backup.title")}</h3>
-                  <BackupSettings />
-                </>
-              )}
-              {section === "diag" && (
-                <>
-                  <h3>{t("diag.title")}</h3>
-                  <DiagSettings />
-                </>
-              )}
+                  {section === "terminal" && (
+                    <>
+                      <h3>{t("settings.terminal.title")}</h3>
+                      {shells.state === "ready" && shells.list.length > 0 && (
+                        <div className="field">
+                          <label htmlFor={defaultShellSelectId}>
+                            {t("settings.terminal.defaultShell")}
+                          </label>
+                          <select
+                            id={defaultShellSelectId}
+                            value={defaultShell ?? ""}
+                            onChange={(e) => chooseDefaultShell(e.target.value)}
+                          >
+                            {shells.list.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {shellLabel(s)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      <TerminalSettingsForm />
+                      <h3>{t("history.settingsTitle")}</h3>
+                      <HistorySettings />
+                    </>
+                  )}
+                  {section === "shortcuts" && (
+                    <>
+                      <h3>{t("keybindings.title")}</h3>
+                      <KeybindingSettings />
+                    </>
+                  )}
+                  {section === "security" && (
+                    <>
+                      <h3>{t("vault.title")}</h3>
+                      <VaultSettings />
+                      <h3>{t("keys.title")}</h3>
+                      <KeyManager />
+                    </>
+                  )}
+                  {section === "files" && (
+                    <>
+                      <h3>{t("files.queueTitle")}</h3>
+                      <QueueSettings />
+                    </>
+                  )}
+                  {section === "backup" && (
+                    <>
+                      <h3>{t("backup.title")}</h3>
+                      <BackupSettings />
+                    </>
+                  )}
+                  {section === "diag" && (
+                    <>
+                      <h3>{t("diag.title")}</h3>
+                      <DiagSettings />
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
-          </aside>
+          </div>
         )}
       </div>
     </div>

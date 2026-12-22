@@ -8,6 +8,12 @@
   --muted: #64748b;
   --panel: #ffffff;
   --border: #d9dee5;
+  --chrome: #eef1f5;
+  --input: #ffffff;
+  --hover: rgb(15 23 42 / 6%);
+  --accent: #0284c7;
+  --accent-soft: rgb(2 132 199 / 14%);
+  --radius: 6px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -17,6 +23,11 @@
     --muted: #94a3b8;
     --panel: #1e293b;
     --border: #334155;
+    --chrome: #0b1222;
+    --input: #0f172a;
+    --hover: rgb(226 232 240 / 8%);
+    --accent: #38bdf8;
+    --accent-soft: rgb(56 189 248 / 16%);
   }
 }
 
@@ -64,10 +75,85 @@ body {
   white-space: nowrap;
 }
 
+button {
+  padding: 4px 12px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+button.primary {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+
+input:not([type="checkbox"], [type="radio"], [type="range"]),
+select,
+textarea {
+  padding: 4px 8px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent-soft);
+}
+
+button:focus-visible,
+[role="tab"]:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+body.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
 .toolbar-button {
   align-self: center;
-  padding: 3px 8px;
-  font: inherit;
+  padding: 3px 10px;
+  font-size: 13px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.toolbar-button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .app-body {
@@ -88,21 +174,60 @@ body {
   color: var(--muted);
 }
 
+.settings-backdrop {
+  z-index: 40;
+}
+
 .settings {
-  width: 420px;
-  padding: 16px;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(820px, 94vw);
+  height: min(640px, 90vh);
   background: var(--panel);
-  border-left: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 35%);
+  outline: none;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
 }
 
 .settings h2 {
-  margin: 0 0 12px;
-  font-size: 14px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.settings-close {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  background: transparent;
+  border-color: transparent;
+}
+
+.settings-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings-layout > [role="tabpanel"] {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 20px 20px;
+  overflow-y: auto;
 }
 
 .settings h3 {
-  margin: 20px 0 8px;
+  margin: 16px 0 8px;
   font-size: 13px;
   color: var(--muted);
 }
@@ -139,23 +264,30 @@ body {
 
 .settings-tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 12px;
+  flex-direction: column;
+  gap: 2px;
+  width: 170px;
+  padding: 12px 8px;
+  background: var(--chrome);
+  border-right: 1px solid var(--border);
+  border-bottom-left-radius: 12px;
 }
 
 .settings-tabs button {
-  padding: 3px 10px;
-  font: inherit;
-  font-size: 12px;
-  color: inherit;
+  padding: 6px 12px;
+  text-align: left;
   background: none;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  border: 0;
 }
 
 .settings-tabs button[aria-selected="true"] {
-  color: #fff;
-  background: #0284c7;
-  border-color: #0284c7;
+  color: var(--accent);
+  font-weight: 600;
+  background: var(--accent-soft);
+}
+
+.field:has(> input[type="checkbox"]),
+.field:has(> label > input[type="checkbox"]) {
+  justify-content: flex-start;
+  gap: 8px;
 }

@@ -1,7 +1,9 @@
 import { ftpLabel } from "../files/api";
 import { serialLabel, telnetLabel } from "../line/api";
 import type { SessionTarget } from "../workspace/model";
+import type { SshTarget } from "../ssh/api";
 import type { SavedSession, SavedTarget } from "./api";
+import { parseQuick } from "./tree";
 
 export function targetText(t: SavedTarget): string {
   if (t.kind === "local") return t.shellId;
@@ -79,4 +81,40 @@ export function toSessionTarget(s: SavedSession): SessionTarget {
 
 export function fromRecent(t: SavedTarget): SessionTarget {
   return { ...t };
+}
+
+/**
+ * What a quick-connect address opens: a tab right away, or the SSH dialog
+ * when no user name was given. `null` when the address can't be read.
+ * `telnet://`, `ftp://` and `ftps://` pick those protocols; anything else is SSH.
+ */
+export function quickTarget(input: string): { open: SessionTarget } | { dialog: SshTarget } | null {
+  const text = input.trim();
+  const scheme = /^(telnet|ftps?):\/\//i.exec(text)?.[1]?.toLowerCase();
+  const parsed = parseQuick(text.replace(/^(telnet|ftps?):\/\//i, ""));
+  if (!parsed) return null;
+  if (scheme === "ftp" || scheme === "ftps") {
+    return {
+      open: {
+        kind: "ftp",
+        host: parsed.host,
+        port: parsed.port === 22 ? 21 : parsed.port,
+        user: parsed.user ?? "anonymous",
+        security: scheme === "ftps" ? "explicit" : "none",
+        active: false,
+      },
+    };
+  }
+  if (scheme === "telnet") {
+    return {
+      open: { kind: "telnet", host: parsed.host, port: parsed.port === 22 ? 23 : parsed.port },
+    };
+  }
+  const target: SshTarget = {
+    host: parsed.host,
+    port: parsed.port,
+    user: parsed.user ?? "",
+    auth: { kind: "password" },
+  };
+  return parsed.user ? { open: { kind: "ssh", ...target } } : { dialog: target };
 }

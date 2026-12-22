@@ -13,7 +13,16 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { commandFor, getBindings, type Command } from "../keybindings/keybindings";
 import type { ShellInfo } from "../terminal/api";
 import { TerminalView } from "../terminal/TerminalView";
-import { computeRects, paneIds, type Direction, type PaneId } from "./layout";
+import {
+  computeRects,
+  dockRect,
+  dropSide,
+  paneIds,
+  type Direction,
+  type DockSide,
+  type PaneId,
+} from "./layout";
+import { NewTabPage } from "./NewTabPage";
 import { targetLabel, type SshTarget } from "../ssh/api";
 import { SshConnectDialog } from "../ssh/SshConnectDialog";
 import { serialLabel, telnetLabel } from "../line/api";
@@ -47,6 +56,28 @@ import "../sessions/sessions.css";
 
 const SIDEBAR_KEY = "tac.sessions.sidebar";
 const FILES_KEY = "tac.files.panel";
+const WIDTHS_KEY = "tac.workspace.widths";
+
+interface Widths {
+  sidebar: number;
+  files: number;
+}
+const DEFAULT_WIDTHS: Widths = { sidebar: 260, files: 360 };
+const WIDTH_LIMITS = { sidebar: [180, 600], files: [240, 900] } as const;
+
+function readWidths(): Widths {
+  try {
+    const raw = JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? "{}") as Partial<Widths>;
+    const pick = (k: keyof Widths) => {
+      const v = raw[k];
+      const [min, max] = WIDTH_LIMITS[k];
+      return typeof v === "number" && v >= min && v <= max ? v : DEFAULT_WIDTHS[k];
+    };
+    return { sidebar: pick("sidebar"), files: pick("files") };
+  } catch {
+    return DEFAULT_WIDTHS;
+  }
+}
 
 function readSidebar(): boolean {
   try {
@@ -88,21 +119,23 @@ const RESIZE: Partial<Record<Command, Direction>> = {
 
 export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, toolbarEnd }: Props) {
   const { t } = useTranslation();
-  const [state, dispatch] = useReducer(
-    workspaceReducer,
-    defaultShellId,
-    (shellId): WorkspaceState =>
-      workspaceReducer(emptyWorkspace, {
-        type: "newTab",
-        tabId: newId("t"),
-        paneId: newId("p"),
-        target: { kind: "local", shellId },
-      }),
+  const [state, dispatch] = useReducer(workspaceReducer, null, (): WorkspaceState =>
+    workspaceReducer(emptyWorkspace, {
+      type: "newTab",
+      tabId: newId("t"),
+      paneId: newId("p"),
+      target: null,
+    }),
   );
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [sshDialog, setSshDialog] = useState(false);
   const [sshInitial, setSshInitial] = useState<SshTarget | undefined>(undefined);
+  // The new-tab page the SSH dialog was opened from: the connection goes there.
+  const [sshFor, setSshFor] = useState<PaneId | null>(null);
+  const [widths, setWidths] = useState(readWidths);
+  const [paneGhost, setPaneGhost] = useState<{ paneId: PaneId; x: number; y: number } | null>(null);
+  const [dock, setDock] = useState<{ tabId: string; side: DockSide } | null>(null);
   const [sidebar, setSidebar] = useState(readSidebar);
   const toggleSidebar = () =>
     setSidebar((open) => {
@@ -177,15 +210,16 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
     [guarded, t],
   );
 
+  /** A tab with that shell, or the new-tab page to choose what to open. */
   const newTab = useCallback(
     (shellId?: string) =>
       dispatch({
         type: "newTab",
         tabId: newId("t"),
         paneId: newId("p"),
-        target: { kind: "local", shellId: shellId ?? defaultShellId },
+        target: shellId ? { kind: "local", shellId } : null,
       }),
-    [defaultShellId],
+    [],
   );
 
   const runCommand = useCallback(
@@ -220,10 +254,10 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
         case "forwards":
         case "sshKeys": {
           const pane = tab && stateRef.current.panes[tab.activePane];
-          if (command === "forwards" && pane?.target.kind !== "ssh") return;
+          if (command === "forwards" && pane?.target?.kind !== "ssh") return;
           if (
             (command === "snippets" || command === "history") &&
-            (!pane || pane.target.kind === "ftp")
+            (!pane?.target || pane.target.kind === "ftp")
           )
             return;
           setPalette(command);
@@ -268,7 +302,9 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
 
   const shellById = useMemo(() => new Map(shells.map((s) => [s.id, s])), [shells]);
   const autoTitle = (paneId: PaneId) => {
-    const target = state.panes[paneId]?.target;
+    const info = state.panes[paneId];
+    if (info && info.target === null) return t("newTab.title");
+    const target = info?.target;
     if (target?.name) return target.name;
     if (target?.kind === "ssh") return targetLabel(target);
     if (target?.kind === "telnet") return telnetLabel(target);
@@ -359,7 +395,10 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
 
   const terminalPanes = state.tabs.flatMap((tab) =>
     paneIds(tab.root)
-      .filter((id) => state.panes[id] && state.panes[id]!.target.kind !== "ftp")
+      .filter((id) => {
+        const target = state.panes[id]?.target;
+        return target && target.kind !== "ftp";
+      })
       .map((id) => ({
         paneId: id,
         label: autoTitle(id),
@@ -367,7 +406,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
       })),
   );
   const activePaneId = activeTab?.activePane ?? null;
-  const activeTarget = activePaneId ? state.panes[activePaneId]?.target : undefined;
+  const activeTarget = (activePaneId && state.panes[activePaneId]?.target) || undefined;
   const activeTerminal = activeTarget && activeTarget.kind !== "ftp" ? activeTarget : undefined;
   const activeSaved =
     activeTerminal && activeTerminal.kind !== "local" ? activeTerminal.sessionId : undefined;
@@ -410,6 +449,57 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
     }
   };
 
+  const tabTitle = (tabId: string) => {
+    const tab = state.tabs.find((x) => x.id === tabId);
+    return tab ? (tab.title ?? autoTitle(tab.activePane)) : "";
+  };
+
+  /** Where tab `tabId` would dock if dropped at (x, y) over the active tab. */
+  const dockAt = (
+    tabId: string,
+    x: number,
+    y: number,
+  ): { tabId: string; side: DockSide } | null => {
+    const box = areaRef.current?.getBoundingClientRect();
+    if (!box || !state.activeTab || state.activeTab === tabId) return null;
+    const side = dropSide((x - box.left) / box.width, (y - box.top) / box.height);
+    return side ? { tabId, side } : null;
+  };
+
+  const setWidth = (key: keyof Widths, width: number) =>
+    setWidths((w) => {
+      const next = { ...w, [key]: width };
+      try {
+        localStorage.setItem(WIDTHS_KEY, JSON.stringify(next));
+      } catch {
+        // Not remembered this time.
+      }
+      return next;
+    });
+
+  /** Dragging a pane's header onto the tab bar gives it a tab of its own. */
+  const startPaneDrag = (e: ReactPointerEvent, paneId: PaneId) => {
+    if (e.button !== 0) return;
+    const start = { x: e.clientX, y: e.clientY };
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 5) moved = true;
+      if (moved) setPaneGhost({ paneId, x: ev.clientX, y: ev.clientY });
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      setPaneGhost(null);
+      if (!moved) return;
+      const over = document.elementFromPoint(ev.clientX, ev.clientY);
+      if (over?.closest(".tab-bar")) dispatch({ type: "detachPane", paneId, tabId: newId("t") });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
   return (
     <div className="workspace">
       <div className="workspace-bar">
@@ -442,7 +532,22 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
           onNewTab={newTab}
           onSshConnect={() => {
             setSshInitial(undefined);
+            setSshFor(null);
             setSshDialog(true);
+          }}
+          onDragMove={(tabId, x, y) => setDock(dockAt(tabId, x, y))}
+          onDragEnd={(tabId, x, y) => {
+            setDock(null);
+            const target = dockAt(tabId, x, y);
+            if (!target) return false;
+            dispatch({
+              type: "mergeTab",
+              tabId,
+              into: state.activeTab!,
+              side: target.side,
+              splitId: newId("s"),
+            });
+            return true;
           }}
         />
         <button
@@ -480,15 +585,25 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
       )}
       <div className="workspace-body">
         {sidebar && (
-          <SessionSidebar
-            shells={shells}
-            shellLabel={shellLabel}
-            onOpen={openTarget}
-            onSshDialog={(initial) => {
-              setSshInitial(initial);
-              setSshDialog(true);
-            }}
-          />
+          <div className="side-slot" style={{ width: widths.sidebar }}>
+            <SessionSidebar
+              shells={shells}
+              shellLabel={shellLabel}
+              onOpen={openTarget}
+              onSshDialog={(initial) => {
+                setSshInitial(initial);
+                setSshFor(null);
+                setSshDialog(true);
+              }}
+            />
+            <Resizer
+              side="right"
+              label={t("workspace.resizeSidebar")}
+              width={widths.sidebar}
+              limits={WIDTH_LIMITS.sidebar}
+              onChange={(w) => setWidth("sidebar", w)}
+            />
+          </div>
         )}
         <div className="workspace-area" ref={areaRef}>
           {state.tabs.length === 0 && (
@@ -504,6 +619,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
             if (!place) return null;
             const visible = place.tabId === state.activeTab;
             const active = visible && activeTab?.activePane === paneId;
+            const target = state.panes[paneId]!.target;
             return (
               <div
                 key={paneId}
@@ -519,9 +635,55 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
                 }}
                 aria-hidden={!visible}
               >
-                {(() => {
-                  const target = state.panes[paneId]!.target;
-                  return target.kind === "ftp" ? (
+                {visible && multiPane && (
+                  <div
+                    className={`pane-header${active ? " active" : ""}`}
+                    onPointerDown={(e) => {
+                      if ((e.target as HTMLElement).closest("button")) return;
+                      dispatch({ type: "focusPane", paneId });
+                      startPaneDrag(e, paneId);
+                    }}
+                    title={t("workspace.paneHeaderHint")}
+                  >
+                    <span className="pane-title">{autoTitle(paneId)}</span>
+                    <button
+                      type="button"
+                      className="pane-button"
+                      aria-label={t("workspace.detach")}
+                      title={t("workspace.detach")}
+                      onClick={() => dispatch({ type: "detachPane", paneId, tabId: newId("t") })}
+                    >
+                      ⧉
+                    </button>
+                    <button
+                      type="button"
+                      className="pane-button"
+                      aria-label={t("workspace.closePane")}
+                      title={t("workspace.closePane")}
+                      onClick={() =>
+                        guarded([paneId], t("confirm.closePane"), { type: "closePane", paneId })
+                      }
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
+                <div className="pane-body">
+                  {target === null ? (
+                    <NewTabPage
+                      shells={shells}
+                      shellLabel={shellLabel}
+                      defaultShellId={defaultShellId}
+                      active={active && !sshDialog && !confirm && !palette}
+                      onFocus={() => dispatch({ type: "focusPane", paneId })}
+                      onPick={(picked) => dispatch({ type: "setTarget", paneId, target: picked })}
+                      onSshDialog={(initial) => {
+                        setSshInitial(initial);
+                        setSshFor(paneId);
+                        setSshDialog(true);
+                      }}
+                    />
+                  ) : target.kind === "ftp" ? (
                     <FtpView
                       target={target}
                       onFocus={() => dispatch({ type: "focusPane", paneId })}
@@ -543,8 +705,8 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
                         target.kind !== "local" ? target.sessionId : undefined,
                       )}
                     />
-                  );
-                })()}
+                  )}
+                </div>
               </div>
             );
           })}
@@ -562,9 +724,45 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
               onPointerDown={startDrag(d.splitId, d.direction, d.area)}
             />
           ))}
+          {dock && (
+            <div
+              className="dock-preview"
+              style={{
+                left: pct(dockRect(dock.side).x),
+                top: pct(dockRect(dock.side).y),
+                width: pct(dockRect(dock.side).w),
+                height: pct(dockRect(dock.side).h),
+              }}
+            >
+              <span>{state.tabs.find((x) => x.id === dock.tabId) && tabTitle(dock.tabId)}</span>
+            </div>
+          )}
         </div>
-        {filePanel && <FilePanel paneId={activeTab?.activePane ?? null} />}
+        {filePanel && (
+          <div className="side-slot" style={{ width: widths.files }}>
+            <Resizer
+              side="left"
+              label={t("workspace.resizeFiles")}
+              width={widths.files}
+              limits={WIDTH_LIMITS.files}
+              onChange={(w) => setWidth("files", w)}
+            />
+            <FilePanel paneId={activeTab?.activePane ?? null} />
+          </div>
+        )}
       </div>
+      {paneGhost && (
+        <div
+          className="tab-ghost"
+          style={{
+            left: Math.min(paneGhost.x + 12, window.innerWidth - 270),
+            top: paneGhost.y + 8,
+          }}
+          aria-hidden
+        >
+          {autoTitle(paneGhost.paneId)} · {t("workspace.dropOnTabs")}
+        </div>
+      )}
       <TransferConflict />
       {macro && (
         <div className={`macro-status${macro.state === "failed" ? " failed" : ""}`} role="status">
@@ -639,12 +837,19 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
           initial={sshInitial ?? lastSsh}
           onCancel={() => {
             setSshDialog(false);
+            setSshFor(null);
             refocus();
           }}
           onConnect={(target) => {
             setSshDialog(false);
             setSshInitial(undefined);
             setLastSsh(target);
+            const into = sshFor && state.panes[sshFor]?.target === null ? sshFor : null;
+            setSshFor(null);
+            if (into) {
+              dispatch({ type: "setTarget", paneId: into, target: { kind: "ssh", ...target } });
+              return;
+            }
             dispatch({
               type: "newTab",
               tabId: newId("t"),
@@ -672,5 +877,63 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
         />
       )}
     </div>
+  );
+}
+
+/** A handle on the edge of a side panel that changes its width. */
+function Resizer({
+  side,
+  label,
+  width,
+  limits,
+  onChange,
+}: {
+  /** Which edge of the panel the handle is on. */
+  side: "left" | "right";
+  label: string;
+  width: number;
+  limits: readonly [number, number];
+  onChange: (width: number) => void;
+}) {
+  const clamp = (w: number) => Math.round(Math.min(limits[1], Math.max(limits[0], w)));
+  return (
+    <div
+      className={`side-resizer side-resizer-${side}`}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuenow={width}
+      aria-valuemin={limits[0]}
+      aria-valuemax={limits[1]}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        const step = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
+        if (!step) return;
+        e.preventDefault();
+        onChange(clamp(width + (side === "right" ? step : -step)));
+      }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const handle = e.currentTarget;
+        handle.setPointerCapture(e.pointerId);
+        const startX = e.clientX;
+        const startWidth = width;
+        document.body.classList.add("resizing");
+        const move = (ev: PointerEvent) => {
+          const dx = ev.clientX - startX;
+          onChange(clamp(startWidth + (side === "right" ? dx : -dx)));
+        };
+        const up = () => {
+          document.body.classList.remove("resizing");
+          handle.removeEventListener("pointermove", move);
+          handle.removeEventListener("pointerup", up);
+          handle.removeEventListener("pointercancel", up);
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", up);
+        handle.addEventListener("pointercancel", up);
+      }}
+    />
   );
 }

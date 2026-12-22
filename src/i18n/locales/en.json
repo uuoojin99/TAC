@@ -584,5 +584,30 @@
     "hint": "Makes a log file to attach when you report a problem. Anything that looks like a password, key or token, and your Windows user name, are masked. Host names and ports are included.",
     "export": "Export diagnostic log…",
     "saved": "Saved to {{path}}."
+  },
+  "newTab": {
+    "title": "New tab",
+    "quick": "Address or session name",
+    "placeholder": "user@host:port, telnet://host, ftp://host or a saved session name",
+    "hint": "Enter connects to an address or opens the matching saved session. Empty, it opens the default shell.",
+    "connect": "Connect",
+    "openDefault": "Open default shell",
+    "local": "Local shells",
+    "default": "Default",
+    "remote": "New connection",
+    "kinds": {
+      "telnet": "Telnet",
+      "serial": "Serial (COM)",
+      "ftp": "FTP / FTPS"
+    },
+    "noSaved": "No saved sessions yet. After connecting you can save it from the session list."
+  },
+  "workspace": {
+    "resizeSidebar": "Session list width",
+    "resizeFiles": "File panel width",
+    "detach": "Move to a new tab",
+    "closePane": "Close this pane",
+    "paneHeaderHint": "Drop it on the tab bar to move it to a new tab.",
+    "dropOnTabs": "drop on the tab bar for a new tab"
   }
 }

@@ -584,5 +584,30 @@
     "hint": "문제를 알려 줄 때 첨부할 로그 파일을 만듭니다. 비밀번호·키·토큰처럼 보이는 값과 Windows 사용자 이름은 자동으로 가립니다. 호스트 이름과 포트는 들어갑니다.",
     "export": "진단 로그 내보내기…",
     "saved": "{{path}} 에 저장했습니다."
+  },
+  "newTab": {
+    "title": "새 탭",
+    "quick": "주소 또는 세션 이름",
+    "placeholder": "user@host:port, telnet://host, ftp://host 또는 저장한 세션 이름",
+    "hint": "Enter: 주소면 바로 연결, 세션 이름이면 그 세션을 엽니다. 비워 두고 Enter를 누르면 기본 셸이 열립니다.",
+    "connect": "연결",
+    "openDefault": "기본 셸 열기",
+    "local": "로컬 셸",
+    "default": "기본",
+    "remote": "새 연결",
+    "kinds": {
+      "telnet": "Telnet",
+      "serial": "시리얼 (COM)",
+      "ftp": "FTP·FTPS"
+    },
+    "noSaved": "저장한 세션이 없습니다. 연결한 뒤 세션 목록에서 저장할 수 있습니다."
+  },
+  "workspace": {
+    "resizeSidebar": "세션 목록 너비",
+    "resizeFiles": "파일 패널 너비",
+    "detach": "새 탭으로 떼어 내기",
+    "closePane": "이 칸 닫기",
+    "paneHeaderHint": "탭 줄로 끌어 놓으면 새 탭으로 떼어 냅니다.",
+    "dropOnTabs": "탭 줄에 놓으면 새 탭"
   }
 }

@@ -9,8 +9,10 @@
 .workspace-bar {
   display: flex;
   align-items: stretch;
-  gap: 8px;
-  padding: 0 8px 0 0;
+  gap: 4px;
+  height: 38px;
+  padding: 0 8px 0 4px;
+  background: var(--chrome);
   border-bottom: 1px solid var(--border);
 }
 
@@ -19,26 +21,67 @@
   flex: 1;
   align-items: stretch;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  overflow: auto hidden;
+  scrollbar-width: none;
 }
 
 .tab {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 90px;
   max-width: 220px;
+  margin-top: 5px;
   padding: 0 4px 0 12px;
-  border-right: 1px solid var(--border);
   color: var(--muted);
   cursor: default;
   user-select: none;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+}
+
+.tab:hover {
+  background: var(--hover);
 }
 
 .tab.active {
-  background: var(--panel);
   color: var(--fg);
-  box-shadow: inset 0 -2px 0 #38bdf8;
+  background: var(--bg);
+  border-color: var(--border);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.tab.active::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 1px;
+  content: "";
+  background: var(--bg);
+}
+
+.tab.drop-target {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.tab-ghost {
+  position: fixed;
+  z-index: 100;
+  max-width: 260px;
+  padding: 4px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 30%);
+  opacity: 0.95;
 }
 
 .tab-title {
@@ -62,6 +105,12 @@
   background: none;
   border: 0;
   border-radius: 4px;
+  opacity: 0.6;
+}
+
+.tab:hover .tab-close,
+.tab.active .tab-close {
+  opacity: 1;
 }
 
 .tab-close:hover {
@@ -109,11 +158,273 @@
 .pane {
   position: absolute;
   display: flex;
+  flex-direction: column;
   border: 1px solid transparent;
 }
 
 .pane-active {
-  border-color: #38bdf8;
+  border-color: var(--accent);
+}
+
+.pane-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pane-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 2px 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: grab;
+  user-select: none;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--border);
+}
+
+.pane-header.active {
+  color: var(--fg);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.pane-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pane-button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+}
+
+.dock-preview {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  color: var(--accent);
+  font-weight: 600;
+  background: rgb(56 189 248 / 22%);
+  border: 2px dashed var(--accent);
+  border-radius: 8px;
+  transition:
+    left 0.12s,
+    top 0.12s,
+    width 0.12s,
+    height 0.12s;
+}
+
+.dock-preview span {
+  padding: 4px 12px;
+  background: var(--panel);
+  border-radius: 6px;
+}
+
+.side-slot {
+  position: relative;
+  display: flex;
+  flex: none;
+  min-height: 0;
+}
+
+.side-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 6;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.side-resizer-right {
+  right: -3px;
+}
+
+.side-resizer-left {
+  left: -3px;
+}
+
+.side-resizer:hover,
+.side-resizer:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+/* The new-tab page. */
+.new-tab {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.new-tab-inner {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 32px 24px;
+}
+
+.new-tab h2 {
+  margin: 0 0 14px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.new-tab h3 {
+  margin: 22px 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.new-tab-quick {
+  display: flex;
+  gap: 8px;
+}
+
+.new-tab-quick input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  font-size: 15px;
+}
+
+.new-tab-quick button {
+  padding: 0 16px;
+}
+
+.new-tab-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.new-tab-hint.error {
+  color: #dc2626;
+}
+
+.new-tab-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.new-tab-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 8px;
+}
+
+.new-tab-card:hover:not(:disabled) {
+  background: var(--panel);
+  border-color: var(--accent);
+}
+
+.card-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 6px;
+}
+
+.card-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.card-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-note {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.new-tab-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.new-tab-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.new-tab-list button {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  width: 100%;
+  padding: 7px 12px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.new-tab-list .kind {
+  width: 48px;
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.new-tab-list .name {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-tab-list .detail {
+  flex: 1;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .divider {
@@ -135,7 +446,7 @@
 }
 
 .divider:hover {
-  background: rgb(56 189 248 / 40%);
+  background: var(--accent-soft);
 }
 
 .dialog-backdrop {

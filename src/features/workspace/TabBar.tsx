@@ -22,6 +22,10 @@ interface Props {
   onMove: (tabId: string, toIndex: number) => void;
   onNewTab: (shellId?: string) => void;
   onSshConnect: () => void;
+  /** A tab is being dragged; the workspace shows where it would dock. */
+  onDragMove?: (tabId: string, x: number, y: number) => void;
+  /** The drag ended at (x, y). `true` if the workspace took the tab. */
+  onDragEnd?: (tabId: string, x: number, y: number) => boolean;
 }
 
 type Menu =
@@ -31,37 +35,49 @@ export function TabBar(props: Props) {
   const { t } = useTranslation();
   const { tabs, renaming, onRenamingChange } = props;
   const [menu, setMenu] = useState<Menu | null>(null);
-  // Tabs are reordered with pointer events: the window takes files dropped
+  // Tabs are dragged with pointer events: the window takes files dropped
   // from Explorer, which turns off HTML drag and drop in the webview.
-  const drag = useRef<{ id: string; x: number; moved: boolean } | null>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
+  const drag = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
+  const [ghost, setGhost] = useState<{ id: string; title: string; x: number; y: number } | null>(
+    null,
+  );
+  const [overIndex, setOverIndex] = useState<number | null>(null);
 
-  const startDrag = (e: React.PointerEvent, tabId: string) => {
+  const tabIndexAt = (x: number, y: number) => {
+    const over = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-tab-index]");
+    const to = over ? Number(over.dataset.tabIndex) : NaN;
+    return Number.isInteger(to) ? to : null;
+  };
+
+  const startDrag = (e: React.PointerEvent, tabId: string, title: string) => {
     if (e.button !== 0 || renaming === tabId) return;
     if ((e.target as HTMLElement).closest("button, input")) return;
-    drag.current = { id: tabId, x: e.clientX, moved: false };
+    drag.current = { id: tabId, x: e.clientX, y: e.clientY, moved: false };
     const move = (ev: PointerEvent) => {
       const d = drag.current;
-      if (d && !d.moved && Math.abs(ev.clientX - d.x) > 5) {
-        d.moved = true;
-        setDragging(d.id);
-      }
+      if (!d) return;
+      if (!d.moved && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 5) d.moved = true;
+      if (!d.moved) return;
+      setGhost({ id: d.id, title, x: ev.clientX, y: ev.clientY });
+      setOverIndex(tabIndexAt(ev.clientX, ev.clientY));
+      props.onDragMove?.(d.id, ev.clientX, ev.clientY);
     };
     const up = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
       const d = drag.current;
       drag.current = null;
-      setDragging(null);
+      setGhost(null);
+      setOverIndex(null);
       if (!d?.moved) return;
-      const over = document
-        .elementFromPoint(ev.clientX, ev.clientY)
-        ?.closest<HTMLElement>("[data-tab-index]");
-      const to = over ? Number(over.dataset.tabIndex) : NaN;
-      if (Number.isInteger(to)) props.onMove(d.id, to);
+      if (props.onDragEnd?.(d.id, ev.clientX, ev.clientY)) return;
+      const to = tabIndexAt(ev.clientX, ev.clientY);
+      if (to !== null) props.onMove(d.id, to);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
 
   return (
@@ -71,9 +87,11 @@ export function TabBar(props: Props) {
           key={tab.id}
           role="tab"
           aria-selected={tab.active}
-          className={`tab${tab.active ? " active" : ""}${dragging === tab.id ? " dragging" : ""}`}
+          className={`tab${tab.active ? " active" : ""}${ghost?.id === tab.id ? " dragging" : ""}${
+            ghost && overIndex === index && ghost.id !== tab.id ? " drop-target" : ""
+          }`}
           data-tab-index={index}
-          onPointerDown={(e) => startDrag(e, tab.id)}
+          onPointerDown={(e) => startDrag(e, tab.id, tab.title)}
           onMouseDown={(e) => {
             if (e.button === 1) {
               e.preventDefault();
@@ -134,6 +152,15 @@ export function TabBar(props: Props) {
           ▾
         </button>
       </div>
+      {ghost && (
+        <div
+          className="tab-ghost"
+          style={{ left: Math.min(ghost.x + 12, window.innerWidth - 270), top: ghost.y + 8 }}
+          aria-hidden
+        >
+          {ghost.title}
+        </div>
+      )}
       {menu && (
         <PopupMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           {menu.kind === "shells"

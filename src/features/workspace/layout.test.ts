@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   computeRects,
+  dock,
+  dropSide,
   MAX_RATIO,
   neighbor,
   pane,
@@ -90,5 +92,25 @@ describe("resizePane", () => {
     const root = sample();
     expect(resizePane(root, "a", "up")).toBe(root);
     expect(resizePane(pane("x"), "x", "left")).toEqual(pane("x"));
+  });
+});
+
+describe("docking", () => {
+  it("picks the nearest edge and leaves the middle alone", () => {
+    expect(dropSide(0.1, 0.5)).toBe("left");
+    expect(dropSide(0.9, 0.4)).toBe("right");
+    expect(dropSide(0.5, 0.95)).toBe("bottom");
+    expect(dropSide(0.5, 0.05)).toBe("top");
+    expect(dropSide(0.5, 0.5)).toBeNull();
+    expect(dropSide(1.2, 0.5)).toBeNull();
+  });
+
+  it("puts the other layout on the chosen side", () => {
+    const d = dock(pane("a"), pane("b"), "left", "s");
+    expect(d).toMatchObject({ direction: "row", children: [{ id: "b" }, { id: "a" }] });
+    expect(dock(pane("a"), pane("b"), "bottom", "s")).toMatchObject({
+      direction: "column",
+      children: [{ id: "a" }, { id: "b" }],
+    });
   });
 });

@@ -68,6 +68,57 @@ export function splitPane(
   return na === a && nb === b ? root : { ...root, children: [na, nb] };
 }
 
+export type DockSide = "left" | "right" | "top" | "bottom";
+
+/** Puts `other` next to the whole of `root`, taking half of it. */
+export function dock(
+  root: LayoutNode,
+  other: LayoutNode,
+  side: DockSide,
+  splitId: string,
+): LayoutNode {
+  const direction: SplitDirection = side === "left" || side === "right" ? "row" : "column";
+  const first = side === "left" || side === "top";
+  return {
+    type: "split",
+    id: splitId,
+    direction,
+    ratio: 0.5,
+    children: first ? [other, root] : [root, other],
+  };
+}
+
+/**
+ * Which side of an area a dragged tab would dock to, for a pointer at
+ * (`x`, `y`) given as fractions of the area. `null` in the middle.
+ */
+export function dropSide(x: number, y: number, edge = 0.34): DockSide | null {
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  const near: [DockSide, number][] = [
+    ["left", x],
+    ["right", 1 - x],
+    ["top", y],
+    ["bottom", 1 - y],
+  ];
+  near.sort((a, b) => a[1] - b[1]);
+  const [side, distance] = near[0]!;
+  return distance < edge ? side : null;
+}
+
+/** The half of the area a tab docked to `side` would take. */
+export function dockRect(side: DockSide): Rect {
+  switch (side) {
+    case "left":
+      return { x: 0, y: 0, w: 0.5, h: 1 };
+    case "right":
+      return { x: 0.5, y: 0, w: 0.5, h: 1 };
+    case "top":
+      return { x: 0, y: 0, w: 1, h: 0.5 };
+    case "bottom":
+      return { x: 0, y: 0.5, w: 1, h: 0.5 };
+  }
+}
+
 /** Removes a pane; its sibling takes the parent's place. `null` if none left. */
 export function removePane(root: LayoutNode, target: PaneId): LayoutNode | null {
   if (root.type === "pane") return root.id === target ? null : root;

@@ -69,21 +69,46 @@ describe("Workspace", () => {
     expect(tabs[2]).toHaveTextContent("CMD");
   });
 
-  it("splits the active pane with the same shell", () => {
+  it("starts on the new-tab page and opens what is picked there", async () => {
     setup();
+    expect(screen.queryByTestId("terminal")).not.toBeInTheDocument();
+    // Enter on the empty field opens the default shell.
+    await userEvent.type(screen.getByRole("textbox", { name: "주소 또는 세션 이름" }), "{Enter}");
+    expect(screen.getByTestId("terminal")).toHaveTextContent("powershell");
+
+    press("KeyT", { ctrl: true, shift: true });
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "주소 또는 세션 이름" }),
+      "root@10.0.0.5{Enter}",
+    );
+    expect(screen.getAllByTestId("terminal").map((e) => e.textContent)).toEqual([
+      "powershell",
+      "ssh:10.0.0.5",
+    ]);
+  });
+
+  it("splits into a new-tab page so a different session can go there", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: /PowerShell/ }));
     press("Equal", { alt: true, shift: true });
+    await userEvent.click(screen.getByRole("button", { name: "CMD" }));
     press("Minus", { alt: true, shift: true });
     expect(screen.getAllByTestId("terminal").map((e) => e.textContent)).toEqual([
       "powershell",
-      "powershell",
-      "powershell",
+      "cmd",
     ]);
-    expect(screen.getAllByRole("separator")).toHaveLength(2);
+    expect(document.querySelectorAll(".divider")).toHaveLength(2);
+    // Every pane of the split has a title bar with a close button.
+    expect(screen.getAllByRole("button", { name: "이 칸 닫기" })).toHaveLength(3);
+    await userEvent.click(screen.getAllByRole("button", { name: "이 칸 닫기" })[2]!);
+    expect(document.querySelectorAll(".divider")).toHaveLength(1);
   });
 
   it("asks before closing a pane with a running shell", async () => {
     setup();
+    await userEvent.click(screen.getByRole("button", { name: /PowerShell/ }));
     press("Equal", { alt: true, shift: true });
+    await userEvent.click(screen.getByRole("button", { name: "CMD" }));
     press("KeyW", { ctrl: true, shift: true });
     const dialog = screen.getByRole("alertdialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "취소" }));
@@ -94,7 +119,7 @@ describe("Workspace", () => {
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "닫기" }),
     );
     expect(screen.getAllByTestId("terminal")).toHaveLength(1);
-    expect(screen.queryAllByRole("separator")).toHaveLength(0);
+    expect(document.querySelectorAll(".divider")).toHaveLength(0);
   });
 
   it("renames a tab by double-clicking it", async () => {
@@ -108,6 +133,7 @@ describe("Workspace", () => {
 
   it("closing the last tab leaves an empty state with a new-tab button", async () => {
     setup();
+    await userEvent.click(screen.getByRole("button", { name: /PowerShell/ }));
     await userEvent.click(screen.getByRole("button", { name: "탭 닫기" }));
     await userEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "닫기" }),

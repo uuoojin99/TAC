@@ -74,12 +74,14 @@ describe("panes", () => {
       { type: "split", direction: "column", paneId: "p3", splitId: "s2" },
     ]);
 
-  it("splits the active pane with the same shell and focuses the new pane", () => {
+  it("splits the active pane into a new-tab page and focuses it", () => {
     const s = split();
     const tab = activeTabOf(s)!;
     expect(paneIds(tab.root)).toEqual(["p1", "p2", "p3"]);
     expect(tab.activePane).toBe("p3");
-    expect(s.panes.p3).toEqual({ target: local("powershell") });
+    expect(s.panes.p3).toEqual({ target: null });
+    const picked = reduce(s, { type: "setTarget", paneId: "p3", target: local("cmd") });
+    expect(picked.panes.p3).toEqual({ target: local("cmd") });
   });
 
   it("moves focus between panes", () => {
@@ -118,5 +120,30 @@ describe("panes", () => {
     s = reduce(s, { type: "focusPane", paneId: "p1" });
     expect(s.activeTab).toBe("t1");
     expect(activeTabOf(s)!.activePane).toBe("p1");
+  });
+});
+
+describe("moving panes between tabs", () => {
+  it("docks a whole tab next to another and back out", () => {
+    let s = twoTabs();
+    s = reduce(s, { type: "mergeTab", tabId: "t2", into: "t1", side: "left", splitId: "s9" });
+    expect(s.tabs.map((t) => t.id)).toEqual(["t1"]);
+    const tab = activeTabOf(s)!;
+    expect(tab.root).toMatchObject({ type: "split", direction: "row" });
+    expect(paneIds(tab.root)).toEqual(["p2", "p1"]);
+    expect(tab.activePane).toBe("p2");
+    // Panes (and their sessions) are kept.
+    expect(Object.keys(s.panes).sort()).toEqual(["p1", "p2"]);
+
+    s = reduce(s, { type: "detachPane", paneId: "p2", tabId: "t3" });
+    expect(s.tabs.map((t) => t.id)).toEqual(["t1", "t3"]);
+    expect(s.activeTab).toBe("t3");
+    expect(paneIds(s.tabs[0]!.root)).toEqual(["p1"]);
+    expect(s.tabs[0]!.activePane).toBe("p1");
+    // A lone pane can't be detached; a tab can't merge into itself.
+    expect(reduce(s, { type: "detachPane", paneId: "p2", tabId: "t4" })).toBe(s);
+    expect(
+      reduce(s, { type: "mergeTab", tabId: "t1", into: "t1", side: "right", splitId: "x" }),
+    ).toBe(s);
   });
 });

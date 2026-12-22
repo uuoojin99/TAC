@@ -3,6 +3,7 @@
  * caller and passed in actions, so every transition is deterministic.
  */
 import {
+  dock,
   neighbor,
   pane,
   paneIds,
@@ -11,6 +12,7 @@ import {
   setRatio,
   splitPane,
   type Direction,
+  type DockSide,
   type LayoutNode,
   type PaneId,
   type SplitDirection,
@@ -39,7 +41,8 @@ interface Saved {
 }
 
 export interface PaneInfo {
-  target: SessionTarget;
+  /** `null` while the pane shows the "new tab" page to pick what to open. */
+  target: SessionTarget | null;
 }
 
 export interface Tab {
@@ -59,7 +62,12 @@ export interface WorkspaceState {
 export const emptyWorkspace: WorkspaceState = { tabs: [], activeTab: null, panes: {} };
 
 export type WorkspaceAction =
-  | { type: "newTab"; tabId: string; paneId: PaneId; target: SessionTarget }
+  | { type: "newTab"; tabId: string; paneId: PaneId; target: SessionTarget | null }
+  | { type: "setTarget"; paneId: PaneId; target: SessionTarget }
+  /** Moves every pane of tab `tabId` into tab `into`, on one side of it. */
+  | { type: "mergeTab"; tabId: string; into: string; side: DockSide; splitId: string }
+  /** Takes a pane out of its split into a tab of its own. */
+  | { type: "detachPane"; paneId: PaneId; tabId: string }
   | { type: "duplicateTab"; tabId: string; paneId: PaneId }
   | { type: "closeTab"; tabId: string }
   | { type: "closePane"; paneId: PaneId }
@@ -164,6 +172,56 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     case "closeTab":
       return closeTab(state, action.tabId);
 
+    case "setTarget":
+      return action.paneId in state.panes
+        ? { ...state, panes: { ...state.panes, [action.paneId]: { target: action.target } } }
+        : state;
+
+    case "mergeTab": {
+      if (action.tabId === action.into) return state;
+      const source = state.tabs.find((t) => t.id === action.tabId);
+      const into = state.tabs.find((t) => t.id === action.into);
+      if (!source || !into) return state;
+      const tabs = state.tabs
+        .filter((t) => t.id !== source.id)
+        .map((t) =>
+          t.id === into.id
+            ? {
+                ...t,
+                root: dock(t.root, source.root, action.side, action.splitId),
+                activePane: source.activePane,
+              }
+            : t,
+        );
+      return { ...state, tabs, activeTab: into.id };
+    }
+
+    case "detachPane": {
+      const tab = tabOfPane(state, action.paneId);
+      if (!tab || tab.root.type === "pane") return state;
+      const root = removePane(tab.root, action.paneId)!;
+      const remaining = paneIds(root);
+      const newTab: Tab = {
+        id: action.tabId,
+        title: null,
+        root: pane(action.paneId),
+        activePane: action.paneId,
+      };
+      const tabs = state.tabs.flatMap((t) =>
+        t.id === tab.id
+          ? [
+              {
+                ...t,
+                root,
+                activePane: remaining.includes(t.activePane) ? t.activePane : remaining[0]!,
+              },
+              newTab,
+            ]
+          : [t],
+      );
+      return { ...state, tabs, activeTab: newTab.id };
+    }
+
     case "closePane": {
       const tab = tabOfPane(state, action.paneId);
       if (!tab) return state;
@@ -212,15 +270,15 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     }
 
     case "split": {
+      // The new pane starts on the "new tab" page, so any session can go there.
       const tab = activeTabOf(state);
-      const info = tab && state.panes[tab.activePane];
-      if (!tab || !info) return state;
+      if (!tab) return state;
       const next = updateTab(state, tab.id, (t) => ({
         ...t,
         root: splitPane(t.root, t.activePane, action.direction, action.paneId, action.splitId),
         activePane: action.paneId,
       }));
-      return { ...next, panes: { ...next.panes, [action.paneId]: { target: info.target } } };
+      return { ...next, panes: { ...next.panes, [action.paneId]: { target: null } } };
     }
 
     case "focusPane": {

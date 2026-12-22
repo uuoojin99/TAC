@@ -6,9 +6,9 @@ import { describeError } from "../terminal/errors";
 import type { SshTarget } from "../ssh/api";
 import type { SessionTarget } from "../workspace/model";
 import { sessionsApi, useSessions, type SavedSession, type SavedTarget } from "./api";
-import { fromRecent, searchSessions, targetText, toSessionTarget } from "./search";
+import { fromRecent, quickTarget, searchSessions, targetText, toSessionTarget } from "./search";
 import { SessionEditor, type EditorDraft } from "./SessionEditor";
-import { allFolders, buildTree, parseQuick, type FolderNode, type SortOrder } from "./tree";
+import { allFolders, buildTree, type FolderNode, type SortOrder } from "./tree";
 import "./sessions.css";
 
 interface Props {
@@ -96,38 +96,15 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onSshDialog }: Prop
   const connect = (s: SavedSession) => onOpen(toSessionTarget(s));
 
   const quickConnect = () => {
-    const scheme = /^(telnet|ftps?):\/\//i.exec(quick.trim())?.[1]?.toLowerCase();
-    const telnet = scheme === "telnet";
-    const parsed = parseQuick(quick.trim().replace(/^(telnet|ftps?):\/\//i, ""));
-    if (!parsed) {
+    const picked = quickTarget(quick);
+    if (!picked) {
       setQuickError(true);
       return;
     }
     setQuickError(false);
     setQuick("");
-    if (scheme === "ftp" || scheme === "ftps") {
-      onOpen({
-        kind: "ftp",
-        host: parsed.host,
-        port: parsed.port === 22 ? 21 : parsed.port,
-        user: parsed.user ?? "anonymous",
-        security: scheme === "ftps" ? "explicit" : "none",
-        active: false,
-      });
-      return;
-    }
-    if (telnet) {
-      onOpen({ kind: "telnet", host: parsed.host, port: parsed.port === 22 ? 23 : parsed.port });
-      return;
-    }
-    const target: SshTarget = {
-      host: parsed.host,
-      port: parsed.port,
-      user: parsed.user ?? "",
-      auth: { kind: "password" },
-    };
-    if (parsed.user) onOpen({ kind: "ssh", ...target });
-    else onSshDialog(target);
+    if ("open" in picked) onOpen(picked.open);
+    else onSshDialog(picked.dialog);
   };
 
   const toggleFolder = (path: string) => {
