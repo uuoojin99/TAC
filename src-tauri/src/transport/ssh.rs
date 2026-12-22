@@ -244,13 +244,36 @@ impl client::Handler for Handler {
     }
 }
 
+/// An authenticated SSH connection that more channels can be opened on
+/// (the file panel's SFTP). It ends when the terminal session ends.
+#[derive(Clone)]
+pub struct SshConnection {
+    handle: Arc<client::Handle<Handler>>,
+}
+
+impl SshConnection {
+    pub fn is_closed(&self) -> bool {
+        self.handle.is_closed()
+    }
+
+    /// Opens a channel running a subsystem (such as `sftp`) and returns it as a byte stream.
+    pub async fn open_subsystem(
+        &self,
+        name: &str,
+    ) -> Result<russh::ChannelStream<client::Msg>, SshError> {
+        let channel = self.handle.channel_open_session().await?;
+        channel.request_subsystem(true, name).await?;
+        Ok(channel.into_stream())
+    }
+}
+
 /// Connects, authenticates and starts an interactive shell.
 pub async fn connect(
     target: &SshTarget,
     size: TermSize,
     known_hosts: &Path,
     prompter: Arc<dyn Prompter>,
-) -> Result<TransportHandle, SshError> {
+) -> Result<(TransportHandle, SshConnection), SshError> {
     let config = Arc::new(client::Config {
         keepalive_interval: Some(Duration::from_secs(30)),
         keepalive_max: 3,
@@ -309,11 +332,18 @@ pub async fn connect(
 
     let (events_tx, events) = mpsc::channel(64);
     let (commands, commands_rx) = mpsc::channel(64);
+    let session = Arc::new(session);
+    let connection = SshConnection {
+        handle: session.clone(),
+    };
     tokio::spawn(run(session, channel, commands_rx, events_tx));
-    Ok(TransportHandle {
-        transport: Box::new(SshTransport { commands }),
-        events,
-    })
+    Ok((
+        TransportHandle {
+            transport: Box::new(SshTransport { commands }),
+            events,
+        },
+        connection,
+    ))
 }
 
 async fn authenticate(
@@ -490,7 +520,7 @@ impl TerminalTransport for SshTransport {
 
 /// Moves bytes between the SSH channel and the session until either side ends.
 async fn run(
-    session: client::Handle<Handler>,
+    session: Arc<client::Handle<Handler>>,
     channel: russh::Channel<client::Msg>,
     mut commands: mpsc::Receiver<Command>,
     events: mpsc::Sender<TransportEvent>,

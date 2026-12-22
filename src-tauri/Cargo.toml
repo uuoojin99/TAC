@@ -23,7 +23,7 @@ portable-pty = "0.9"
 thiserror = "2"
 tracing = "0.1"
 async-trait = "0.1"
-tokio = { version = "1", features = ["sync", "time", "macros", "rt", "net", "io-util"] }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "net", "io-util", "fs"] }
 russh = { version = "0.66", default-features = false, features = ["ring", "flate2", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
 zeroize = { version = "1", features = ["zeroize_derive", "serde"] }
 tauri-plugin-dialog = "2"
@@ -33,6 +33,7 @@ chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
 base64 = "0.23"
 getrandom = "0.4"
 serialport = { version = "4.10", default-features = false }
+russh-sftp = "4"
 
 [lints.rust]
 unsafe_code = "deny"

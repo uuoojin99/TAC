@@ -32,6 +32,28 @@ const MAX_ANSWER_LEN: usize = 4096;
 
 type Pending = Mutex<HashMap<u32, oneshot::Sender<Option<PromptAnswer>>>>;
 
+/// Live SSH connections by terminal session id, so the file panel can open
+/// SFTP on the connection a terminal already has.
+#[derive(Default)]
+pub struct SshConnections(Mutex<HashMap<u32, ssh::SshConnection>>);
+
+impl SshConnections {
+    fn insert(&self, id: u32, c: ssh::SshConnection) {
+        let mut map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        map.retain(|_, c| !c.is_closed());
+        map.insert(id, c);
+    }
+
+    pub fn get(&self, id: u32) -> Option<ssh::SshConnection> {
+        let map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        map.get(&id).filter(|c| !c.is_closed()).cloned()
+    }
+
+    pub fn remove(&self, id: u32) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+    }
+}
+
 /// Questions waiting for an answer from the view, by id.
 #[derive(Default)]
 pub struct PromptBroker {
@@ -183,6 +205,7 @@ pub async fn ssh_open(
     prompts: State<'_, PromptBroker>,
     store: State<'_, SharedStore>,
     vault: State<'_, SharedVault>,
+    connections: State<'_, SshConnections>,
     session_id: Option<String>,
     host: String,
     port: u16,
@@ -219,7 +242,7 @@ pub async fn ssh_open(
         None => Arc::new(prompts.prompter(on_prompt)),
     };
     tracing::info!(host = %target.host(), port = target.port(), "ssh connecting");
-    let handle = ssh::connect(&target, size, &known_hosts, prompter)
+    let (handle, connection) = ssh::connect(&target, size, &known_hosts, prompter)
         .await
         .map_err(|e| {
             tracing::info!(host = %target.host(), error = %e, "ssh connect failed");
@@ -232,6 +255,7 @@ pub async fn ssh_open(
             events: on_event,
         },
     )?;
+    connections.insert(id, connection);
     tracing::info!(session = id, host = %target.host(), "ssh session opened");
     // Remember where we went: saved sessions get a "last used" time, quick
     // connections go to the recent list. Failing to record this is harmless.

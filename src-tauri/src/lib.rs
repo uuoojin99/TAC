@@ -3,10 +3,11 @@
 //! Modules: `transport` (terminal protocols), `session` (running and saved
 //! sessions), `vault` (encrypted secrets), `commands` (Tauri commands),
 //! `error` (errors sent to the frontend).
-//! Still to come (see docs/ROADMAP.md): `files` (file protocols).
+//! `files` holds the file protocols behind `FileProvider`.
 
 pub mod commands;
 pub mod error;
+pub mod files;
 pub mod session;
 pub mod transport;
 pub mod vault;
@@ -27,6 +28,8 @@ pub fn run() {
         .manage(ShellRegistry::default())
         .manage(SessionManager::default())
         .manage(PromptBroker::default())
+        .manage(ssh::SshConnections::default())
+        .manage(commands::files::FileSessions::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -48,6 +51,16 @@ pub fn run() {
             ssh::ssh_open,
             ssh::ssh_prompt_answer,
             ssh::ssh_prompt_cancel,
+            commands::files::files_open_sftp,
+            commands::files::files_close,
+            commands::files::files_list,
+            commands::files::files_mkdir,
+            commands::files::files_rename,
+            commands::files::files_chmod,
+            commands::files::files_delete,
+            commands::files::files_download,
+            commands::files::files_upload,
+            commands::files::files_cancel,
             commands::line::telnet_open,
             commands::line::serial_list_ports,
             commands::line::serial_open,

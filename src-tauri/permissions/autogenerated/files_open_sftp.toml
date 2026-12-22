@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-files-open-sftp"
+description = "Enables the files_open_sftp command without any pre-configured scope."
+commands.allow = ["files_open_sftp"]
+
+[[permission]]
+identifier = "deny-files-open-sftp"
+description = "Denies the files_open_sftp command without any pre-configured scope."
+commands.deny = ["files_open_sftp"]

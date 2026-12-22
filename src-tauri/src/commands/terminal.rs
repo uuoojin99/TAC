@@ -138,8 +138,10 @@ pub async fn terminal_ack(
 #[tauri::command]
 pub async fn terminal_close(
     sessions: State<'_, SessionManager>,
+    connections: State<'_, super::ssh::SshConnections>,
     session_id: u32,
 ) -> Result<(), AppError> {
+    connections.remove(session_id);
     let transport = sessions.remove(session_id)?;
     transport.close().await?;
     tracing::info!(session = session_id, "terminal closed");

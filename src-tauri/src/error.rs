@@ -37,6 +37,11 @@ pub enum ErrorCode {
     StoreFailed,
     ImportFailed,
     SerialFailed,
+    FileNotFound,
+    FilePermission,
+    FileExists,
+    FileUnsupported,
+    FileFailed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

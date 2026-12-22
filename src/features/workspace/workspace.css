@@ -184,3 +184,7 @@
   border: 1px solid #b91c1c;
   border-radius: 4px;
 }
+
+.tab.dragging {
+  opacity: 0.6;
+}

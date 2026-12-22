@@ -31,7 +31,36 @@ export function TabBar(props: Props) {
   const { t } = useTranslation();
   const { tabs, renaming, onRenamingChange } = props;
   const [menu, setMenu] = useState<Menu | null>(null);
-  const dragId = useRef<string | null>(null);
+  // Tabs are reordered with pointer events: the window takes files dropped
+  // from Explorer, which turns off HTML drag and drop in the webview.
+  const drag = useRef<{ id: string; x: number; moved: boolean } | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+
+  const startDrag = (e: React.PointerEvent, tabId: string) => {
+    if (e.button !== 0 || renaming === tabId) return;
+    if ((e.target as HTMLElement).closest("button, input")) return;
+    drag.current = { id: tabId, x: e.clientX, moved: false };
+    const move = (ev: PointerEvent) => {
+      const d = drag.current;
+      if (d && !d.moved && Math.abs(ev.clientX - d.x) > 5) {
+        d.moved = true;
+        setDragging(d.id);
+      }
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      const d = drag.current;
+      drag.current = null;
+      setDragging(null);
+      if (!d?.moved) return;
+      const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-tab-index]");
+      const to = over ? Number(over.dataset.tabIndex) : NaN;
+      if (Number.isInteger(to)) props.onMove(d.id, to);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
 
   return (
     <div className="tab-bar" role="tablist" aria-label={t("tabs.label")}>
@@ -40,21 +69,9 @@ export function TabBar(props: Props) {
           key={tab.id}
           role="tab"
           aria-selected={tab.active}
-          className={`tab${tab.active ? " active" : ""}`}
-          draggable={renaming !== tab.id}
-          onDragStart={(e) => {
-            dragId.current = tab.id;
-            e.dataTransfer.effectAllowed = "move";
-          }}
-          onDragOver={(e) => {
-            if (dragId.current) e.preventDefault();
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            if (dragId.current && dragId.current !== tab.id) props.onMove(dragId.current, index);
-            dragId.current = null;
-          }}
-          onDragEnd={() => (dragId.current = null)}
+          className={`tab${tab.active ? " active" : ""}${dragging === tab.id ? " dragging" : ""}`}
+          data-tab-index={index}
+          onPointerDown={(e) => startDrag(e, tab.id)}
           onMouseDown={(e) => {
             if (e.button === 1) {
               e.preventDefault();
