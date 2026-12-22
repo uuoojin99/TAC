@@ -13,7 +13,11 @@ vi.mock("../terminal/TerminalView", () => ({
   TerminalView: (p: { target: SessionTarget; onRunningChange: (r: boolean) => void }) => {
     useEffect(() => p.onRunningChange(true), []); // eslint-disable-line react-hooks/exhaustive-deps
     const t = p.target;
-    return <div data-testid="terminal">{t.kind === "local" ? t.shellId : `ssh:${t.host}`}</div>;
+    return (
+      <div data-testid="terminal">
+        {t.kind === "local" ? t.shellId : t.kind === "serial" ? t.port : `${t.kind}:${t.host}`}
+      </div>
+    );
   },
 }));
 vi.mock("./useCloseGuard", () => ({ useCloseGuard: () => {} }));

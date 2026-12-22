@@ -8,6 +8,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
 import { commandFor, getBindings, useBindings, type Command } from "../keybindings/keybindings";
+import { lineApi, serialLabel, telnetLabel } from "../line/api";
 import { sshApi, targetLabel, type PromptRequest } from "../ssh/api";
 import { SshPromptView } from "../ssh/SshPromptView";
 import type { SessionTarget } from "../workspace/model";
@@ -26,7 +27,9 @@ type Status =
   | { kind: "running" }
   | { kind: "exited"; code: number | null }
   | { kind: "disconnected" }
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: string }
+  /** Telnet: waiting for the user to accept an unencrypted connection. */
+  | { kind: "plainWarning" };
 
 interface Props {
   target: SessionTarget;
@@ -85,6 +88,8 @@ export function TerminalView({
   const callbacks = useRef({ onFocus, onRunningChange, onCommand });
   // Answers the question on screen (`null` cancels it); set by the session effect.
   const answerRef = useRef<((accept: boolean | null, values: string[]) => void) | null>(null);
+  // Starts a Telnet connection once the user accepts the plaintext warning.
+  const startRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     settingsSnapshot.current = settings;
     callbacks.current = { onFocus, onRunningChange, onCommand };
@@ -217,28 +222,45 @@ export function TerminalView({
     };
 
     const target = targetRef.current;
-    setStatus({ kind: "connecting" });
-    setPrompt(null);
-    callbacks.current.onRunningChange(true);
-    const opened =
-      target.kind === "local"
-        ? terminalApi.open(target.shellId, term.cols, term.rows, onData, onEvent)
-        : sshApi.open(target, term.cols, term.rows, onData, onEvent, onPrompt);
-    opened
-      .then((id) => {
-        if (disposed) {
-          void terminalApi.close(id).catch(() => {});
-          return;
-        }
-        sessionId = id;
-      })
-      .catch((e: unknown) => {
-        if (disposed) return;
-        pendingPrompt = null;
-        setPrompt(null);
-        callbacks.current.onRunningChange(false);
-        setStatus({ kind: "failed", message: describeError(t, e) });
-      });
+    const start = () => {
+      setStatus({ kind: "connecting" });
+      setPrompt(null);
+      callbacks.current.onRunningChange(true);
+      const opened =
+        target.kind === "local"
+          ? terminalApi.open(target.shellId, term.cols, term.rows, onData, onEvent)
+          : target.kind === "ssh"
+            ? sshApi.open(target, term.cols, term.rows, onData, onEvent, onPrompt)
+            : target.kind === "telnet"
+              ? lineApi.telnetOpen(target, term.cols, term.rows, onData, onEvent)
+              : lineApi.serialOpen(target, onData, onEvent);
+      opened
+        .then((id) => {
+          if (disposed) {
+            void terminalApi.close(id).catch(() => {});
+            return;
+          }
+          sessionId = id;
+        })
+        .catch((e: unknown) => {
+          if (disposed) return;
+          pendingPrompt = null;
+          setPrompt(null);
+          callbacks.current.onRunningChange(false);
+          setStatus({ kind: "failed", message: describeError(t, e) });
+        });
+    };
+    // Telnet is not encrypted: ask every time before connecting.
+    if (target.kind === "telnet") {
+      setStatus({ kind: "plainWarning" });
+      callbacks.current.onRunningChange(false);
+      startRef.current = () => {
+        startRef.current = null;
+        if (!disposed) start();
+      };
+    } else {
+      start();
+    }
 
     let frame = 0;
     const observer = new ResizeObserver(() => {
@@ -254,6 +276,7 @@ export function TerminalView({
       disposed = true;
       if (pendingPrompt !== null) void sshApi.cancel(pendingPrompt).catch(() => {});
       answerRef.current = null;
+      startRef.current = null;
       observer.disconnect();
       cancelAnimationFrame(frame);
       subs.forEach((s) => s.dispose());
@@ -285,7 +308,15 @@ export function TerminalView({
     fitRef.current?.fit();
   }, [settings]);
 
-  const isSsh = target.kind === "ssh";
+  const isRemote = target.kind !== "local";
+  const remoteLabel =
+    target.kind === "ssh"
+      ? targetLabel(target)
+      : target.kind === "telnet"
+        ? telnetLabel(target)
+        : target.kind === "serial"
+          ? serialLabel(target)
+          : "";
   const overlay =
     status.kind === "exited"
       ? t("terminal.exited", { code: status.code ?? "?" })
@@ -321,13 +352,35 @@ export function TerminalView({
         <div className="terminal-overlay" role="status">
           <p>{overlay}</p>
           <button type="button" onClick={() => setGeneration((g) => g + 1)}>
-            {isSsh ? t("terminal.reconnect") : t("terminal.restart")}
+            {isRemote ? t("terminal.reconnect") : t("terminal.restart")}
           </button>
         </div>
       )}
-      {isSsh && status.kind === "connecting" && !prompt && (
+      {isRemote && status.kind === "connecting" && !prompt && (
         <div className="terminal-overlay" role="status">
-          <p>{t("ssh.connecting", { target: targetLabel(target) })}</p>
+          <p>{t("ssh.connecting", { target: remoteLabel })}</p>
+        </div>
+      )}
+      {status.kind === "plainWarning" && (
+        <div
+          className="terminal-overlay plain-warning"
+          role="alertdialog"
+          aria-label={t("line.plainTitle")}
+        >
+          <p>
+            <strong>{t("line.plainTitle")}</strong>
+          </p>
+          <p>{t("line.plainMessage", { target: remoteLabel })}</p>
+          <div className="dialog-buttons">
+            <button
+              type="button"
+              className="primary"
+              autoFocus
+              onClick={() => startRef.current?.()}
+            >
+              {t("line.plainConnect")}
+            </button>
+          </div>
         </div>
       )}
       {prompt && (

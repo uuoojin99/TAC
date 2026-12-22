@@ -16,6 +16,7 @@ import { TerminalView } from "../terminal/TerminalView";
 import { computeRects, paneIds, type Direction, type PaneId } from "./layout";
 import { targetLabel, type SshTarget } from "../ssh/api";
 import { SshConnectDialog } from "../ssh/SshConnectDialog";
+import { serialLabel, telnetLabel } from "../line/api";
 import { SessionSidebar } from "../sessions/SessionSidebar";
 import { TabBar } from "./TabBar";
 import { useCloseGuard } from "./useCloseGuard";
@@ -225,6 +226,8 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
     const target = state.panes[paneId]?.target;
     if (target?.name) return target.name;
     if (target?.kind === "ssh") return targetLabel(target);
+    if (target?.kind === "telnet") return telnetLabel(target);
+    if (target?.kind === "serial") return serialLabel(target);
     const shell = target && shellById.get(target.shellId);
     return shell ? shellLabel(shell) : t("tabs.untitled");
   };

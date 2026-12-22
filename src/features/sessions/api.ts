@@ -1,11 +1,14 @@
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import type { SerialSettings, TelnetTarget } from "../line/api";
 import type { SshAuth } from "../ssh/api";
 
 /** Same shape as the Rust `Target`. */
 export type SavedTarget =
   | { kind: "local"; shellId: string }
-  | { kind: "ssh"; host: string; port: number; user: string; auth: SshAuth };
+  | { kind: "ssh"; host: string; port: number; user: string; auth: SshAuth }
+  | ({ kind: "telnet" } & TelnetTarget)
+  | ({ kind: "serial" } & SerialSettings);
 
 export interface SavedSession {
   id: string;

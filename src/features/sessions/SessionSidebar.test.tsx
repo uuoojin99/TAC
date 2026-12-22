@@ -58,6 +58,8 @@ describe("SessionSidebar", () => {
     expect(onSshDialog).toHaveBeenCalledWith(
       expect.objectContaining({ host: "example.com", user: "" }),
     );
+    await userEvent.type(box, "telnet://router.lan{Enter}");
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: "telnet", host: "router.lan", port: 23 });
     await userEvent.type(box, "bad host{Enter}");
     expect(screen.getByText(/does not look right/)).toBeTruthy();
   });
@@ -71,6 +73,34 @@ describe("SessionSidebar", () => {
     );
     await userEvent.type(screen.getByLabelText("Search sessions"), "#nope");
     expect(screen.getByText("No matching sessions.")).toBeTruthy();
+  });
+});
+
+describe("SessionEditor", () => {
+  it("switches to Telnet with its port and connects without saving", async () => {
+    const onConnectOnly = vi.fn();
+    const { SessionEditor } = await import("./SessionEditor");
+    render(
+      <SessionEditor
+        draft={{
+          name: "",
+          folder: "",
+          tags: [],
+          target: { kind: "ssh", host: "", port: 22, user: "", auth: { kind: "password" } },
+        }}
+        shells={[]}
+        shellLabel={() => ""}
+        folders={[]}
+        onClose={() => {}}
+        onConnectOnly={onConnectOnly}
+      />,
+    );
+    await userEvent.selectOptions(screen.getByLabelText("Type"), "telnet");
+    expect(screen.getByText(/Telnet is not encrypted/)).toBeTruthy();
+    expect((screen.getByLabelText("Port") as HTMLInputElement).value).toBe("23");
+    await userEvent.type(screen.getByLabelText("Host"), "switch.lan");
+    await userEvent.click(screen.getByRole("button", { name: "Connect without saving" }));
+    expect(onConnectOnly).toHaveBeenCalledWith({ kind: "telnet", host: "switch.lan", port: 23 });
   });
 });
 

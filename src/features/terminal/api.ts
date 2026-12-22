@@ -39,7 +39,8 @@ export type ErrorCode =
   | "weak_password"
   | "vault_corrupt"
   | "store_failed"
-  | "import_failed";
+  | "import_failed"
+  | "serial_failed";
 
 export interface AppError {
   code: ErrorCode;

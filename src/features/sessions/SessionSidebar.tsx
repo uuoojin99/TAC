@@ -22,6 +22,12 @@ interface Props {
 const SORT_KEY = "tac.sessions.sort";
 const COLLAPSED_KEY = "tac.sessions.collapsed";
 const RECENT_SHOWN = 5;
+const KIND_LETTER: Record<SavedTarget["kind"], string> = {
+  ssh: "S",
+  telnet: "T",
+  serial: "C",
+  local: ">",
+};
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -89,13 +95,18 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onSshDialog }: Prop
   const connect = (s: SavedSession) => onOpen(toSessionTarget(s));
 
   const quickConnect = () => {
-    const parsed = parseQuick(quick);
+    const telnet = /^telnet:\/\//i.test(quick.trim());
+    const parsed = parseQuick(quick.trim().replace(/^telnet:\/\//i, ""));
     if (!parsed) {
       setQuickError(true);
       return;
     }
     setQuickError(false);
     setQuick("");
+    if (telnet) {
+      onOpen({ kind: "telnet", host: parsed.host, port: parsed.port === 22 ? 23 : parsed.port });
+      return;
+    }
     const target: SshTarget = {
       host: parsed.host,
       port: parsed.port,
@@ -166,7 +177,7 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onSshDialog }: Prop
         title={targetText(s.target)}
       >
         <span className={`session-kind ${s.target.kind}`} aria-hidden="true">
-          {s.target.kind === "ssh" ? "S" : ">"}
+          {KIND_LETTER[s.target.kind]}
         </span>
         <span className="session-name">{s.name}</span>
         {showFolder && s.folder && <span className="session-folder">{s.folder}</span>}
@@ -319,8 +330,8 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onSshDialog }: Prop
                         onKeyDown={(e) => e.key === "Enter" && onOpen(fromRecent(r.target))}
                         title={t("sessions.recentHint")}
                       >
-                        <span className="session-kind ssh" aria-hidden="true">
-                          S
+                        <span className={`session-kind ${r.target.kind}`} aria-hidden="true">
+                          {KIND_LETTER[r.target.kind]}
                         </span>
                         <span className="session-name">{targetText(r.target)}</span>
                       </button>
@@ -421,6 +432,7 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onSshDialog }: Prop
           folders={folders}
           onClose={() => setEditing(null)}
           onConnect={connect}
+          onConnectOnly={(target) => onOpen(fromRecent(target))}
           key={editing.id ?? "new"}
         />
       )}

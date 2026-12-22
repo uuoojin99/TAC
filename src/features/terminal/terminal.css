@@ -127,3 +127,11 @@
   border: 0;
   border-top: 1px solid var(--border);
 }
+
+.terminal-overlay.plain-warning {
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: min(520px, 90%);
+  border-color: #d97706;
+  border-width: 2px;
+}

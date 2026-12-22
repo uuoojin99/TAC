@@ -237,3 +237,11 @@
 .sidebar-toggle[aria-pressed="true"] {
   background: var(--panel);
 }
+
+.session-kind.telnet {
+  background: #d97706;
+}
+
+.session-kind.serial {
+  background: #7c3aed;
+}

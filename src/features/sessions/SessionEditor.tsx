@@ -7,6 +7,8 @@ import type { SshAuth } from "../ssh/api";
 import { validateTarget, type AuthKind } from "../ssh/validate";
 import { UnlockDialog } from "../vault/VaultUI";
 import { useVault } from "../vault/vault";
+import { DEFAULT_SERIAL, serialProblem, type SerialSettings } from "../line/api";
+import { SerialFields } from "../line/SerialFields";
 import { sessionsApi, type SavedSession, type SavedTarget } from "./api";
 import { targetText } from "./search";
 import "../ssh/ssh.css";
@@ -28,19 +30,39 @@ interface Props {
   onClose: () => void;
   /** Called with the saved session after "save and connect". */
   onConnect?: (session: SavedSession) => void;
+  /** Connects without saving (only offered for a new session). */
+  onConnectOnly?: (target: SavedTarget) => void;
 }
 
-export function SessionEditor({ draft, shells, shellLabel, folders, onClose, onConnect }: Props) {
+export function SessionEditor({
+  draft,
+  shells,
+  shellLabel,
+  folders,
+  onClose,
+  onConnect,
+  onConnectOnly,
+}: Props) {
   const { t } = useTranslation();
   const id = useId();
   const vault = useVault();
   const ssh = draft.target.kind === "ssh" ? draft.target : null;
+  const telnet = draft.target.kind === "telnet" ? draft.target : null;
   const [kind, setKind] = useState<SavedTarget["kind"]>(draft.target.kind);
   const [name, setName] = useState(draft.name);
   const [folder, setFolder] = useState(draft.folder);
   const [tags, setTags] = useState(draft.tags.join(", "));
-  const [host, setHost] = useState(ssh?.host ?? "");
-  const [port, setPort] = useState(String(ssh?.port ?? 22));
+  const [host, setHost] = useState(ssh?.host ?? telnet?.host ?? "");
+  const [port, setPort] = useState(String(ssh?.port ?? telnet?.port ?? 22));
+  const [serial, setSerial] = useState<SerialSettings>(() =>
+    draft.target.kind === "serial" ? { ...DEFAULT_SERIAL, ...draft.target } : DEFAULT_SERIAL,
+  );
+  const changeKind = (next: SavedTarget["kind"]) => {
+    // Follow the protocol's usual port unless the user typed another one.
+    if (next === "telnet" && port === "22") setPort("23");
+    if (next === "ssh" && port === "23") setPort("22");
+    setKind(next);
+  };
   const [user, setUser] = useState(ssh?.user ?? "");
   const [auth, setAuth] = useState<AuthKind>(ssh?.auth.kind ?? "password");
   const [keyPath, setKeyPath] = useState(ssh?.auth.kind === "key" ? ssh.auth.path : "");
@@ -65,7 +87,7 @@ export function SessionEditor({ draft, shells, shellLabel, folders, onClose, onC
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose, unlocking]);
 
-  const submit = async (e: FormEvent, connect: boolean) => {
+  const submit = async (e: FormEvent, connect: boolean | "only") => {
     e.preventDefault();
     setError(null);
     setInvalid(null);
@@ -80,8 +102,28 @@ export function SessionEditor({ draft, shells, shellLabel, folders, onClose, onC
       const a: SshAuth =
         auth === "key" ? { kind: "key", path: keyPath.trim() } : ({ kind: auth } as SshAuth);
       target = { kind: "ssh", host: host.trim(), port: Number(port), user, auth: a };
+    } else if (kind === "telnet") {
+      const problem = validateTarget(host, port, "user", "password", "");
+      if (problem) {
+        setInvalid(problem.field);
+        setError(t(problem.message));
+        return;
+      }
+      target = { kind: "telnet", host: host.trim(), port: Number(port) };
+    } else if (kind === "serial") {
+      const problem = serialProblem(serial);
+      if (problem) {
+        setError(t(problem));
+        return;
+      }
+      target = { kind: "serial", ...serial };
     } else {
       target = { kind: "local", shellId };
+    }
+    if (connect === "only") {
+      onClose();
+      onConnectOnly?.(target);
+      return;
     }
     const finalName = name.trim() || targetText(target);
     const secret = secretRef.current?.value ?? "";
@@ -144,14 +186,21 @@ export function SessionEditor({ draft, shells, shellLabel, folders, onClose, onC
           </label>
           <label className="ssh-field">
             <span>{t("sessions.protocol")}</span>
-            <select value={kind} onChange={(e) => setKind(e.target.value as SavedTarget["kind"])}>
+            <select
+              value={kind}
+              onChange={(e) => changeKind(e.target.value as SavedTarget["kind"])}
+            >
               <option value="ssh">SSH</option>
+              <option value="telnet">Telnet</option>
+              <option value="serial">{t("line.serial")}</option>
               <option value="local">{t("sessions.localShell")}</option>
             </select>
           </label>
         </div>
 
-        {kind === "ssh" ? (
+        {kind === "telnet" && <p className="ssh-error">{t("line.plainNote")}</p>}
+        {kind === "serial" && <SerialFields value={serial} onChange={setSerial} />}
+        {kind === "ssh" || kind === "telnet" ? (
           <>
             <div className="ssh-row">
               <label className="ssh-field grow">
@@ -174,48 +223,52 @@ export function SessionEditor({ draft, shells, shellLabel, folders, onClose, onC
                 />
               </label>
             </div>
-            <label className="ssh-field">
-              <span>{t("ssh.user")}</span>
-              <input
-                value={user}
-                onChange={(e) => setUser(e.target.value)}
-                aria-invalid={bad("user")}
-                spellCheck={false}
-              />
-            </label>
-            <fieldset className="ssh-auth">
-              <legend>{t("ssh.auth")}</legend>
-              {(["password", "key", "keyboardInteractive"] as const).map((k) => (
-                <label key={k}>
+            {kind === "ssh" && (
+              <>
+                <label className="ssh-field">
+                  <span>{t("ssh.user")}</span>
                   <input
-                    type="radio"
-                    name={`${id}-auth`}
-                    checked={auth === k}
-                    onChange={() => setAuth(k)}
-                  />
-                  {t(`ssh.authKinds.${k}`)}
-                </label>
-              ))}
-            </fieldset>
-            {auth === "key" && (
-              <div className="ssh-row">
-                <label className="ssh-field grow">
-                  <span>{t("ssh.keyFile")}</span>
-                  <input
-                    value={keyPath}
-                    onChange={(e) => setKeyPath(e.target.value)}
-                    aria-invalid={bad("keyPath")}
-                    placeholder="C:\Users\...\.ssh\id_ed25519"
+                    value={user}
+                    onChange={(e) => setUser(e.target.value)}
+                    aria-invalid={bad("user")}
                     spellCheck={false}
                   />
                 </label>
-                <button type="button" className="ssh-browse" onClick={() => void browse()}>
-                  {t("ssh.browse")}
-                </button>
-              </div>
+                <fieldset className="ssh-auth">
+                  <legend>{t("ssh.auth")}</legend>
+                  {(["password", "key", "keyboardInteractive"] as const).map((k) => (
+                    <label key={k}>
+                      <input
+                        type="radio"
+                        name={`${id}-auth`}
+                        checked={auth === k}
+                        onChange={() => setAuth(k)}
+                      />
+                      {t(`ssh.authKinds.${k}`)}
+                    </label>
+                  ))}
+                </fieldset>
+                {auth === "key" && (
+                  <div className="ssh-row">
+                    <label className="ssh-field grow">
+                      <span>{t("ssh.keyFile")}</span>
+                      <input
+                        value={keyPath}
+                        onChange={(e) => setKeyPath(e.target.value)}
+                        aria-invalid={bad("keyPath")}
+                        placeholder="C:\Users\...\.ssh\id_ed25519"
+                        spellCheck={false}
+                      />
+                    </label>
+                    <button type="button" className="ssh-browse" onClick={() => void browse()}>
+                      {t("ssh.browse")}
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </>
-        ) : (
+        ) : kind === "local" ? (
           <label className="ssh-field">
             <span>{t("sessions.shell")}</span>
             <select value={shellId} onChange={(e) => setShellId(e.target.value)}>
@@ -226,7 +279,7 @@ export function SessionEditor({ draft, shells, shellLabel, folders, onClose, onC
               ))}
             </select>
           </label>
-        )}
+        ) : null}
 
         <details className="session-more" open={Boolean(draft.folder || draft.tags.length)}>
           <summary>{t("sessions.more")}</summary>
@@ -299,6 +352,11 @@ export function SessionEditor({ draft, shells, shellLabel, folders, onClose, onC
           <button type="button" onClick={onClose}>
             {t("ssh.cancel")}
           </button>
+          {onConnectOnly && !draft.id && (
+            <button type="button" disabled={busy} onClick={(e) => void submit(e, "only")}>
+              {t("sessions.connectOnly")}
+            </button>
+          )}
           <button type="submit" disabled={busy}>
             {t("sessions.save")}
           </button>

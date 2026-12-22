@@ -83,7 +83,8 @@
     "weak_password": "비밀번호가 너무 짧습니다.",
     "vault_corrupt": "파일이 손상되었거나 TAC 파일이 아닙니다.",
     "store_failed": "저장하지 못했습니다.",
-    "import_failed": "가져오지 못했습니다."
+    "import_failed": "가져오지 못했습니다.",
+    "serial_failed": "시리얼 포트를 열지 못했습니다. 다른 프로그램이 쓰고 있지 않은지 확인하세요."
   },
   "tabs": {
     "label": "탭",
@@ -274,7 +275,8 @@
     "clearSecret": "저장한 값 지우기",
     "secretLocked": "비밀번호를 저장하려면 암호화 저장소를 여세요.",
     "save": "저장",
-    "saveAndConnect": "저장하고 연결"
+    "saveAndConnect": "저장하고 연결",
+    "connectOnly": "저장하지 않고 연결"
   },
   "backup": {
     "title": "가져오기와 백업",
@@ -286,5 +288,34 @@
     "import": "백업 파일 불러오기",
     "exported": "백업 파일을 만들었습니다.",
     "imported": "세션 {{sessions}}개와 비밀번호 {{secrets}}개를 불러왔습니다."
+  },
+  "line": {
+    "serial": "시리얼 (COM)",
+    "port": "포트",
+    "refreshPorts": "다시 찾기",
+    "baud": "속도 (bps)",
+    "noPorts": "찾은 COM 포트가 없습니다. 장치 연결과 드라이버를 확인하세요.",
+    "portSettings": "포트 설정 (데이터 비트, 패리티, 흐름 제어, 줄바꿈)",
+    "dataBits": "데이터 비트",
+    "parity": "패리티",
+    "stopBits": "정지 비트",
+    "flow": "흐름 제어",
+    "parities": {
+      "none": "없음",
+      "odd": "홀수",
+      "even": "짝수"
+    },
+    "flows": {
+      "none": "없음",
+      "software": "XON/XOFF",
+      "hardware": "RTS/CTS"
+    },
+    "sendNewline": "Enter 키가 보내는 값",
+    "lfToCrlf": "받은 LF를 줄바꿈(CR LF)으로 표시",
+    "invalidPort": "포트 이름이 맞지 않습니다. 예: COM3",
+    "plainNote": "Telnet은 암호화되지 않습니다. 비밀번호를 포함한 모든 입력이 네트워크에 그대로 보입니다. 가능하면 SSH를 쓰세요.",
+    "plainTitle": "암호화되지 않은 연결",
+    "plainMessage": "{{target}}에 Telnet으로 연결합니다. 입력하는 비밀번호와 화면 내용이 암호화되지 않고 네트워크에 그대로 전송됩니다.",
+    "plainConnect": "위험을 알고 연결"
   }
 }

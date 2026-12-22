@@ -1,8 +1,11 @@
+import { serialLabel, telnetLabel } from "../line/api";
 import type { SessionTarget } from "../workspace/model";
 import type { SavedSession, SavedTarget } from "./api";
 
 export function targetText(t: SavedTarget): string {
   if (t.kind === "local") return t.shellId;
+  if (t.kind === "telnet") return telnetLabel(t);
+  if (t.kind === "serial") return serialLabel(t);
   return t.port === 22 ? `${t.user}@${t.host}` : `${t.user}@${t.host}:${t.port}`;
 }
 
@@ -66,9 +69,9 @@ export function searchSessions(sessions: SavedSession[], query: string): SavedSe
 
 /** What a tab opens for a saved session or a recent connection. */
 export function toSessionTarget(s: SavedSession): SessionTarget {
-  return s.target.kind === "ssh"
-    ? { ...s.target, sessionId: s.id, name: s.name }
-    : { ...s.target, name: s.name };
+  return s.target.kind === "local"
+    ? { ...s.target, name: s.name }
+    : { ...s.target, sessionId: s.id, name: s.name };
 }
 
 export function fromRecent(t: SavedTarget): SessionTarget {

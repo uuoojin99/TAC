@@ -83,7 +83,8 @@
     "weak_password": "The password is too short.",
     "vault_corrupt": "The file is damaged or is not a TAC file.",
     "store_failed": "Could not save.",
-    "import_failed": "Could not import."
+    "import_failed": "Could not import.",
+    "serial_failed": "Could not open the serial port. Check that no other program is using it."
   },
   "tabs": {
     "label": "Tabs",
@@ -274,7 +275,8 @@
     "clearSecret": "Delete the saved value",
     "secretLocked": "Unlock the encrypted store to save a password.",
     "save": "Save",
-    "saveAndConnect": "Save and connect"
+    "saveAndConnect": "Save and connect",
+    "connectOnly": "Connect without saving"
   },
   "backup": {
     "title": "Import and backup",
@@ -286,5 +288,34 @@
     "import": "Restore backup file",
     "exported": "Backup file created.",
     "imported": "Restored {{sessions}} sessions and {{secrets}} passwords."
+  },
+  "line": {
+    "serial": "Serial (COM)",
+    "port": "Port",
+    "refreshPorts": "Rescan",
+    "baud": "Speed (bps)",
+    "noPorts": "No COM ports found. Check the device and its driver.",
+    "portSettings": "Port settings (data bits, parity, flow control, newline)",
+    "dataBits": "Data bits",
+    "parity": "Parity",
+    "stopBits": "Stop bits",
+    "flow": "Flow control",
+    "parities": {
+      "none": "None",
+      "odd": "Odd",
+      "even": "Even"
+    },
+    "flows": {
+      "none": "None",
+      "software": "XON/XOFF",
+      "hardware": "RTS/CTS"
+    },
+    "sendNewline": "Enter key sends",
+    "lfToCrlf": "Show received LF as a new line (CR LF)",
+    "invalidPort": "That port name does not look right. Example: COM3",
+    "plainNote": "Telnet is not encrypted. Everything you type, passwords included, is visible on the network. Use SSH when you can.",
+    "plainTitle": "Unencrypted connection",
+    "plainMessage": "Connecting to {{target}} over Telnet. Passwords you type and everything on screen travel over the network unencrypted.",
+    "plainConnect": "Connect anyway"
   }
 }

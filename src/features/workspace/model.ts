@@ -15,6 +15,7 @@ import {
   type PaneId,
   type SplitDirection,
 } from "./layout";
+import type { SerialSettings, TelnetTarget } from "../line/api";
 import type { SshTarget } from "../ssh/api";
 
 /**
@@ -23,7 +24,9 @@ import type { SshTarget } from "../ssh/api";
  */
 export type SessionTarget =
   | { kind: "local"; shellId: string; name?: string }
-  | ({ kind: "ssh"; sessionId?: string; name?: string } & SshTarget);
+  | ({ kind: "ssh"; sessionId?: string; name?: string } & SshTarget)
+  | ({ kind: "telnet"; sessionId?: string; name?: string } & TelnetTarget)
+  | ({ kind: "serial"; sessionId?: string; name?: string } & SerialSettings);
 
 export interface PaneInfo {
   target: SessionTarget;
