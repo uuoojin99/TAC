@@ -28,14 +28,14 @@ Tauri 2 · Rust + tokio · React + TypeScript + Vite · xterm.js(fit, search, we
 src-tauri/src/
   transport/   터미널 프로토콜. mod.rs(trait), local.rs(ConPTY), shells.rs(셸 감지), ssh.rs(russh)
   files/       파일 프로토콜 (7단계)
-  vault/       암호화 저장소 (5단계)
-  session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs). 세션 저장은 5단계
+  vault/       암호화 저장소. mod.rs(Vault), crypto.rs(Argon2id·XChaCha20), keystore.rs(자격 증명 관리자), backup.rs
+  session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs), 저장 세션(store.rs), 가져오기(import.rs)
   commands/    Tauri command. 입력 검증은 여기서
   error.rs     프런트로 보내는 오류 (code + detail). 프런트가 code를 번역해서 보여 준다
 src-tauri/capabilities/  창별 권한. 새 command는 build.rs COMMANDS와 여기 allow-* 둘 다 추가
 src/
   components/  공용 UI
-  features/    terminal, workspace(탭·분할), keybindings, settings ... (sessions, files, snippets는 이후 단계)
+  features/    terminal, workspace(탭·분할), keybindings, settings, ssh, sessions(사이드바·편집), vault, updates (files, snippets는 이후 단계)
   i18n/        i18n 초기화와 locales/{ko,en}.json
   lib/
 test-env/      테스트 서버 (3단계부터)
@@ -58,6 +58,16 @@ docs/
 - 호스트 키는 앱 데이터 폴더의 `known_hosts`(OpenSSH 형식)에 저장한다. 처음이면 지문(SHA256)을 보여 주고 확인을 받고, 다르면 `host_key_changed`로 연결을 막는다.
 - 연결이 끊기면 `TransportEvent::Disconnected` → `SessionEvent::Disconnected`. 화면은 "다시 연결" 버튼을 보인다. keepalive 30초, 3번 응답 없으면 끊김.
 
+## 저장소와 세션
+
+- 앱 데이터 폴더에 `vault.json`(암호화)과 `sessions.json`(평문, 비밀 없음)을 둔다. 쓰기는 임시 파일 후 rename.
+- vault 파일: Argon2id(64MiB, 3회)로 만든 키가 무작위 데이터 키를 감싸고, 데이터 키가 비밀 목록을 암호화한다. 비밀번호를 바꾸면 데이터 키만 다시 감싼다. 파일의 KDF 값은 상한을 검사한다.
+- "이 PC에서 기억하기"는 감싸는 키를 Windows 자격 증명 관리자(`TAC vault key`)에 둔다. 기본은 꺼짐.
+- 세션 비밀은 vault의 `session:<id>:secret`. 프런트는 `secret: saved|none|unknown`만 안다. `ssh_open`에 `sessionId`를 주면 Rust가 저장된 비밀로 첫 질문에 답한다(재시도부터는 사용자에게 묻는다).
+- 자동 잠금: 20초마다 확인, 기본 15분. 터미널 입력도 사용으로 친다. 잠기면 `vault-locked` 이벤트.
+- 비밀번호 입력칸은 비제어 input, 보낸 뒤 바로 비운다. 백업은 별도 비밀번호로 같은 방식 암호화(`.tacbak`).
+- 화면 방향: Xshell을 참고하되 더 간편하게(빠른 연결 한 칸, 최근 연결 자동, 고급 설정은 접어 둠).
+
 ## 탭·분할·단축키
 
 - 분할은 이진 트리(`workspace/layout.ts`), 탭 상태는 reducer(`workspace/model.ts`). "row"는 좌우, "column"은 상하.
@@ -66,7 +76,7 @@ docs/
 - 단축키는 `keybindings/keybindings.ts`에 명령으로 정의하고 `e.code` 기준으로 맞춘다(한글 IME와 무관). 기본값은 Windows Terminal과 같다. 터미널 안에서 잡은 키는 preventDefault하고, 창 수준 처리기는 `defaultPrevented`면 건너뛴다.
 - 단축키는 Ctrl이나 Alt를 포함해야 하고, 기능 키만 단독 허용. 겹치면 설정 화면에서 경고한다.
 - 복사·붙여넣기·검색 기본값은 Ctrl+Shift+C/V/F. 일반 Ctrl+C·Ctrl+V는 항상 셸로 보낸다(^C, ^V). 우클릭은 메뉴.
-- 터미널 설정, 단축키, 기본 셸은 5단계 저장소 전까지 localStorage에 둔다. 탭 배치는 저장하지 않는다.
+- 터미널 설정, 단축키, 기본 셸, 사이드바 상태는 localStorage에 둔다(비밀 아님). 탭 배치는 저장하지 않는다.
 
 ## 릴리스·업데이트 확인
 
