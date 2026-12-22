@@ -110,3 +110,24 @@ git push origin main v0.2.0
 ```
 
 태그가 push되면 GitHub Actions(`release.yml`)가 태그와 앱 버전이 같은지 확인하고, 테스트를 돌린 뒤 설치 파일을 빌드해 Releases에 pre-release로 올립니다. 버전이 다르면 빌드가 실패합니다. CI는 `npm run version:check`로 다섯 파일의 버전이 같은지도 검사합니다.
+
+## Telnet·시리얼 테스트
+
+### Telnet
+
+Telnet은 암호화되지 않으므로 연결할 때마다 경고가 나옵니다. 테스트는 믿을 수 있는 내부망 장비나 VM에서만 하세요.
+
+- VMware 리눅스 VM에 `telnetd`를 설치하거나(예: `sudo apt install inetutils-telnetd`), 공유기·스위치의 Telnet 관리 화면에 접속합니다.
+- 사이드바 빠른 연결 칸에 `telnet://호스트` 또는 `telnet://호스트:포트`를 입력하면 바로 연결합니다.
+- 자동 테스트(`cargo test`)에는 가짜 Telnet 서버와 옵션 협상(NAWS, 터미널 종류)을 확인하는 통합 테스트가 있습니다.
+
+### 시리얼 (COM)
+
+실제 장치가 없으면 가상 COM 포트 쌍으로 확인할 수 있습니다.
+
+1. [com0com](https://sourceforge.net/projects/com0com/)을 설치해 가상 포트 쌍을 만듭니다(예: `COM10` ↔ `COM11`). 서명 경고가 나오면 설치 안내를 따르세요.
+2. TAC에서 새 세션 → 종류 "시리얼" → 포트 `COM10`, 속도 115200으로 연결합니다.
+3. 반대쪽 `COM11`은 PuTTY 같은 다른 프로그램(또는 TAC의 두 번째 탭)으로 같은 속도로 엽니다.
+4. 한쪽에서 친 글자가 다른 쪽에 보이면 정상입니다. 줄바꿈이 어긋나면 "포트 설정"의 Enter 키 값(CR/LF/CR LF)과 "받은 LF를 줄바꿈으로 표시"를 바꿔 봅니다.
+
+USB 시리얼 장치(아두이노, 라우터 콘솔 케이블 등)는 장치 관리자 → 포트(COM & LPT)에서 번호를 확인합니다.

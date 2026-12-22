@@ -26,7 +26,7 @@ Tauri 2 · Rust + tokio · React + TypeScript + Vite · xterm.js(fit, search, we
 
 ```
 src-tauri/src/
-  transport/   터미널 프로토콜. mod.rs(trait), local.rs(ConPTY), shells.rs(셸 감지), ssh.rs(russh)
+  transport/   터미널 프로토콜. mod.rs(trait), local.rs(ConPTY), shells.rs(셸 감지), ssh.rs(russh), telnet.rs, serial.rs
   files/       파일 프로토콜 (7단계)
   vault/       암호화 저장소. mod.rs(Vault), crypto.rs(Argon2id·XChaCha20), keystore.rs(자격 증명 관리자), backup.rs
   session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs), 저장 세션(store.rs), 가져오기(import.rs)
@@ -57,6 +57,12 @@ docs/
 - 답으로 온 비밀은 `Zeroizing<String>`으로 감싸고 로그에 남기지 않는다. 프런트는 비밀 입력칸을 비제어 input으로 두고 보낸 뒤 바로 비운다. 연결 정보(`SshTarget`)에는 비밀이 없다.
 - 호스트 키는 앱 데이터 폴더의 `known_hosts`(OpenSSH 형식)에 저장한다. 처음이면 지문(SHA256)을 보여 주고 확인을 받고, 다르면 `host_key_changed`로 연결을 막는다.
 - 연결이 끊기면 `TransportEvent::Disconnected` → `SessionEvent::Disconnected`. 화면은 "다시 연결" 버튼을 보인다. keepalive 30초, 3번 응답 없으면 끊김.
+
+## Telnet·시리얼
+
+- Telnet은 직접 구현(`transport/telnet.rs`): ECHO·SGA는 서버 것만 받고, NAWS·TTYPE(`XTERM-256COLOR`)·SGA는 우리가 한다. 나머지는 거절. 상태가 바뀔 때만 답해 협상이 돌지 않게 한다. 보내는 IAC는 두 번, Enter(CR)는 CR LF로.
+- Telnet은 연결(다시 연결 포함)마다 `TerminalView`가 평문 경고를 띄우고 동의를 받은 뒤 연다. 편집 창에도 경고 문구.
+- 시리얼은 `serialport`(MPL-2.0, 수정 없이 사용) 동기 포트를 읽기·쓰기 스레드 둘로 돌린다. 포트 이름은 `COMn`만 허용. Enter 변환(CR/LF/CR LF)과 받은 LF → CR LF 표시 옵션.
 
 ## 저장소와 세션
 

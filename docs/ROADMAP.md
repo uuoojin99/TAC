@@ -65,11 +65,11 @@
 
 ## 6. Telnet과 시리얼
 
-- [ ] Telnet transport (옵션 협상, NAWS)
-- [ ] 시리얼 transport (COM 목록, 보율·데이터 비트·패리티·정지 비트·흐름 제어, 줄바꿈 변환)
-- [ ] test-env/ telnet 서버
-- [ ] README 시리얼 테스트 방법 (com0com 등)
-- [ ] 평문 경고
+- [x] Telnet transport (옵션 협상, NAWS)
+- [x] 시리얼 transport (COM 목록, 보율·데이터 비트·패리티·정지 비트·흐름 제어, 줄바꿈 변환)
+- [ ] test-env/ telnet 서버 — 대신 `cargo test`의 가짜 Telnet 서버 통합 테스트로 확인. docker 테스트 서버는 3단계와 함께 나중에
+- [x] README 시리얼 테스트 방법 (com0com 등)
+- [x] 평문 경고 (연결할 때마다)
 - [ ] **완료 조건:** 두 프로토콜로 세션을 저장하고 연결할 수 있다.
 
 ## 7. SFTP 사이드 패널
