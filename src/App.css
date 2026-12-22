@@ -130,3 +130,9 @@ body {
   padding: 4px 10px;
   font: inherit;
 }
+
+.settings-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  opacity: 0.8;
+}

@@ -10,6 +10,7 @@ import { BackupSettings } from "./features/sessions/BackupSettings";
 import { QueueSettings } from "./features/files/QueueSettings";
 import { HistorySettings } from "./features/snippets/HistorySettings";
 import { KeyManager } from "./features/ssh/KeyManager";
+import { DiagSettings } from "./features/diag/DiagSettings";
 import { startVault } from "./features/vault/vault";
 import { VaultButton, VaultSettings } from "./features/vault/VaultUI";
 import { Workspace } from "./features/workspace/Workspace";
@@ -152,6 +153,8 @@ export function App() {
             <BackupSettings />
             <h3>{t("updates.title")}</h3>
             <UpdateSettings />
+            <h3>{t("diag.title")}</h3>
+            <DiagSettings />
           </aside>
         )}
       </div>

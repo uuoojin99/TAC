@@ -569,5 +569,11 @@
     "timeout": "It timed out without an answer. A firewall may be blocking it.",
     "inUse": "Another program already uses this port. Pick another one.",
     "denied": "Access was denied. Ports below 1024 or other users' files may need permission."
+  },
+  "diag": {
+    "title": "Diagnostics",
+    "hint": "Makes a log file to attach when you report a problem. Anything that looks like a password, key or token, and your Windows user name, are masked. Host names and ports are included.",
+    "export": "Export diagnostic log…",
+    "saved": "Saved to {{path}}."
   }
 }

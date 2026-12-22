@@ -22,6 +22,8 @@
     "allow-keys-list",
     "allow-keys-generate",
     "allow-keys-install",
+    "allow-diag-export",
+    "allow-diag-note",
     "allow-history-add",
     "allow-history-search",
     "allow-history-suggest",

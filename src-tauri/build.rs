@@ -17,6 +17,8 @@ const COMMANDS: &[&str] = &[
     "keys_list",
     "keys_generate",
     "keys_install",
+    "diag_export",
+    "diag_note",
     "history_add",
     "history_search",
     "history_suggest",

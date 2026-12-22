@@ -6,6 +6,7 @@
 //! `files` holds the file protocols behind `FileProvider`.
 
 pub mod commands;
+pub mod diag;
 pub mod error;
 pub mod files;
 pub mod session;
@@ -26,6 +27,7 @@ use vault::{keystore, Vault};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    diag::init();
     tauri::Builder::default()
         .manage(ShellRegistry::default())
         .manage(SessionManager::default())
@@ -37,6 +39,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
+            diag::log_to(&dir.join("logs"));
+            tracing::info!(version = %app.package_info().version, "TAC started");
             let vault = Arc::new(Vault::open(dir.join("vault.json"), keystore::platform()));
             app.manage(vault.clone());
             app.manage(Arc::new(SessionStore::open(dir.join("sessions.json"))));
@@ -63,6 +67,8 @@ pub fn run() {
             commands::forward::keys_list,
             commands::forward::keys_generate,
             commands::forward::keys_install,
+            commands::system::diag_export,
+            commands::system::diag_note,
             commands::history::history_add,
             commands::history::history_search,
             commands::history::history_suggest,
