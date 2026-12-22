@@ -7,8 +7,10 @@
 //! implementation here and nothing else.
 
 pub mod local;
+pub mod serial;
 pub mod shells;
 pub mod ssh;
+pub mod telnet;
 
 use async_trait::async_trait;
 use tokio::sync::mpsc;

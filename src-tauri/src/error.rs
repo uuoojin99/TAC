@@ -36,6 +36,7 @@ pub enum ErrorCode {
     VaultCorrupt,
     StoreFailed,
     ImportFailed,
+    SerialFailed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

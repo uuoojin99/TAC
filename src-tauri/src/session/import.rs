@@ -292,7 +292,7 @@ mod tests {
                 user,
                 auth,
             } => (host.clone(), *port, user.clone(), auth.clone()),
-            Target::Local { .. } => panic!("not ssh"),
+            _ => panic!("not ssh"),
         }
     }
 

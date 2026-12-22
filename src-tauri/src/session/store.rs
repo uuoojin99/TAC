@@ -11,6 +11,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::ssh::{validate_target, AuthInput};
+use crate::transport::serial::SerialSettings;
+use crate::transport::telnet::TelnetTarget;
 use crate::vault::crypto;
 
 pub const MAX_SESSIONS: usize = 5000;
@@ -37,6 +39,14 @@ pub enum Target {
         port: u16,
         user: String,
         auth: AuthInput,
+    },
+    Telnet {
+        host: String,
+        port: u16,
+    },
+    Serial {
+        #[serde(flatten)]
+        settings: SerialSettings,
     },
 }
 
@@ -168,6 +178,19 @@ pub fn validate_target_input(target: &Target) -> Result<Target, StoreError> {
                 user: user.clone(),
                 auth: auth.clone(),
             })
+        }
+        Target::Telnet { host, port } => {
+            let t = TelnetTarget::new(host, *port).map_err(|_| StoreError::Invalid("target"))?;
+            Ok(Target::Telnet {
+                host: t.host().to_owned(),
+                port: t.port(),
+            })
+        }
+        Target::Serial { settings } => {
+            settings
+                .validate()
+                .map_err(|_| StoreError::Invalid("serial"))?;
+            Ok(target.clone())
         }
     }
 }
@@ -524,6 +547,14 @@ mod tests {
                 shell_id: "pwsh".into()
             }
         );
+        let serial: Target = serde_json::from_str(
+            r#"{"kind":"serial","port":"COM3","baud":9600,"dataBits":8,"parity":"none","stopBits":1,"flow":"none","sendNewline":"cr","lfToCrlf":false}"#,
+        )
+        .unwrap();
+        assert!(validate_target_input(&serial).is_ok());
+        let telnet: Target =
+            serde_json::from_str(r#"{"kind":"telnet","host":"router","port":23}"#).unwrap();
+        assert!(validate_target_input(&telnet).is_ok());
         let json = serde_json::to_string(&ssh("h")).unwrap();
         assert_eq!(
             json,
