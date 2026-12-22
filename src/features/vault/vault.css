@@ -1,0 +1,88 @@
+.vault-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.vault-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.vault-field input {
+  padding: 5px 8px;
+  font: inherit;
+}
+
+.vault-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.vault-note,
+.vault-hint,
+.vault-state {
+  margin: 0;
+  font-size: 13px;
+}
+
+.vault-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.vault-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vault-error {
+  margin: 0;
+  color: #dc2626;
+  font-size: 13px;
+}
+
+.vault-primary {
+  align-self: flex-start;
+  padding: 5px 14px;
+  font: inherit;
+}
+
+.vault-details {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.vault-details summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+
+.vault-dialog {
+  width: min(400px, 92vw);
+  text-align: left;
+}
+
+.vault-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.vault-dot.open {
+  background: #16a34a;
+}
+
+.vault-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
