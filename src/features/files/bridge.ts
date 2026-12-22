@@ -17,6 +17,9 @@ export interface PaneLink {
   savedId?: string;
   /** Connection state, for the light on the tab. */
   state?: LinkState;
+  /** Terminal size, for the status bar. */
+  cols?: number;
+  rows?: number;
 }
 
 export type LinkState = "connecting" | "connected" | "disconnected";

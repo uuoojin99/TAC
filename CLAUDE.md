@@ -111,7 +111,9 @@ docs/
 - 화면 테마: `settings/appearance.ts`(`tac.appearance` {mode light|dark, accent}), 기본 라이트. `<html data-theme>`와 `--accent`를 바꾸고 다른 색은 CSS 변수(`--bg --panel --chrome --border --accent-soft`)로만 쓴다. 나눈 칸의 제목 줄도 탭처럼 끌어 가장자리에 놓으면 그쪽으로 옮긴다(`movePane`).
 - 터미널 배경색: 기본은 `tac.terminal`의 `background`, 세션별은 저장 세션의 `color`(`#rrggbb`, Rust에서 검사) → `SessionTarget.background`. 세션 색이 기본보다 우선. 글자색은 배경 밝기에 맞춰 어두운/밝은 팔레트를 고른다(`themeFor`).
 - 세션 목록·파일 패널은 위쪽 제목 줄의 ×로 닫는다(`PanelHead`).
-- 탭 앞 아이콘은 활성 칸의 종류(새 탭·셸·SSH·Telnet·시리얼·FTP), 불빛은 `files/bridge.ts`의 `state`(TerminalView가 상태로 갱신): 초록 연결됨, 주황 연결 중, 빨강 끊김(탭의 칸 중 하나라도 끊기면 빨강). FTP 탭은 불빛 없음.
+- 탭 모서리는 각지게. 탭 앞에는 연결 불빛만(`files/bridge.ts`의 `state`, TerminalView가 갱신): 초록 연결됨, 노랑 연결 중, 빨강 끊김(탭의 칸 중 하나라도 끊기면 빨강). 불빛이 없는 새 탭·FTP 탭만 아이콘.
+- 상단 오른쪽은 아이콘 버튼: 세션 복제·오른쪽 나누기·아래 나누기 | 파일·동시 입력·테마·설정. 아래 상태 표시줄(`StatusBar`)은 활성 칸의 연결 상태·종류·이름·주소, 오른쪽에 터미널 크기(cols×rows)와 인코딩(UTF-8).
+- 세션 패널은 제목 줄(새 세션 +, 가져오기 메뉴 ~/.ssh/config·PuTTY, ×)과 저장한 세션 트리만. 빠른 연결·검색·최근은 새 탭 화면에 있다.
 - 대화 상자는 제목 줄을 잡아 옮긴다(`components/useDialogDrag.ts`, 창 밖으로는 못 나감). 세션 편집 창은 제목·버튼은 고정, 입력칸 영역(`.dialog-body`)만 스크롤.
 - 설정은 팝업 창. 세션 목록·파일 패널 너비는 끌어서 바꾸고 `tac.workspace.widths`에 기억한다. Ctrl+휠은 터미널 글자 크기(모든 터미널, 설정에 저장).
 - 모든 탭의 칸을 한 층에 절대 위치로 그리고 칸 ID를 key로 쓴다. 분할해도 `TerminalView`가 다시 마운트되지 않아 셸이 유지된다. 숨은 탭은 `visibility:hidden`, 크기가 0이면 fit하지 않는다.

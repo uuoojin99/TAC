@@ -39,7 +39,7 @@
   user-select: none;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: 8px 8px 0 0;
+  border-radius: 0;
 }
 
 .tab:hover {
@@ -79,7 +79,7 @@
   color: var(--fg);
   background: var(--panel);
   border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: 0;
   box-shadow: 0 6px 20px rgb(0 0 0 / 30%);
   opacity: 0.95;
 }
@@ -575,25 +575,26 @@
 }
 
 .tab-light {
-  position: absolute;
-  right: -3px;
-  bottom: -2px;
-  width: 7px;
-  height: 7px;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 2px;
   border-radius: 50%;
-  box-shadow: 0 0 0 1.5px var(--chrome);
 }
 
 .tab-light.connected {
   background: #22c55e;
+  box-shadow: 0 0 5px rgb(34 197 94 / 70%);
 }
 
 .tab-light.connecting {
-  background: #f59e0b;
+  background: #eab308;
+  box-shadow: 0 0 5px rgb(234 179 8 / 70%);
 }
 
 .tab-light.disconnected {
   background: #ef4444;
+  box-shadow: 0 0 5px rgb(239 68 68 / 70%);
 }
 
 .drag-handle {
@@ -627,4 +628,101 @@
   margin: 0 -20px;
   padding: 2px 20px 4px;
   overflow-y: auto;
+}
+
+.toolbar-group {
+  display: flex;
+  gap: 2px;
+}
+
+.toolbar-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--border);
+}
+
+.panel-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.panel-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+}
+
+.panel-icon:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+
+.panel-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.status-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--chrome);
+  border-top: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.status-left,
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.status-left {
+  overflow: hidden;
+}
+
+.status-left .tab-light {
+  margin: 0;
+}
+
+.status-kind,
+.status-name {
+  color: var(--fg);
+}
+
+.status-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-right span + span::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 12px;
+  margin-right: 10px;
+  vertical-align: -1px;
+  background: var(--border);
 }

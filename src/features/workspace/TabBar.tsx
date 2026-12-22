@@ -111,16 +111,17 @@ export function TabBar(props: Props) {
           }}
           title={tab.state ? `${tab.title} · ${t(`tabs.state.${tab.state}`)}` : tab.title}
         >
-          <span className="tab-icon">
-            <TabIcon kind={tab.kind} />
-            {tab.state && (
-              <span
-                className={`tab-light ${tab.state}`}
-                role="img"
-                aria-label={t(`tabs.state.${tab.state}`)}
-              />
-            )}
-          </span>
+          {tab.state ? (
+            <span
+              className={`tab-light ${tab.state}`}
+              role="img"
+              aria-label={t(`tabs.state.${tab.state}`)}
+            />
+          ) : (
+            <span className="tab-icon">
+              <TabIcon kind={tab.kind} />
+            </span>
+          )}
           {renaming === tab.id ? (
             <RenameInput
               initial={tab.title}

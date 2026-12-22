@@ -8,7 +8,8 @@
   },
   "toolbar": {
     "settings": "Settings",
-    "closeSettings": "Close settings"
+    "closeSettings": "Close settings",
+    "duplicate": "Duplicate session"
   },
   "shells": {
     "pwsh": "PowerShell 7",
@@ -288,7 +289,8 @@
     "save": "Save",
     "saveAndConnect": "Save and connect",
     "connectOnly": "Connect without saving",
-    "savePasswordHint": "Once saved, opening this session connects without asking. Leave it empty to be asked on the first connection, where you can save it."
+    "savePasswordHint": "Once saved, opening this session connects without asking. Leave it empty to be asked on the first connection, where you can save it.",
+    "import": "Import (~/.ssh/config, PuTTY)"
   },
   "backup": {
     "title": "Import and backup",
@@ -625,5 +627,12 @@
   },
   "panel": {
     "close": "Close panel"
+  },
+  "status": {
+    "idle": "New tab",
+    "kinds": {
+      "local": "Local shell",
+      "serial": "Serial"
+    }
   }
 }

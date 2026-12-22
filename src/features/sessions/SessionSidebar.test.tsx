@@ -35,53 +35,21 @@ beforeEach(async () => {
 
 function setup() {
   const onOpen = vi.fn();
-  const onSshDialog = vi.fn();
-  render(
-    <SessionSidebar shells={[]} shellLabel={() => ""} onOpen={onOpen} onSshDialog={onSshDialog} />,
-  );
-  return { onOpen, onSshDialog };
+  render(<SessionSidebar shells={[]} shellLabel={() => ""} onOpen={onOpen} />);
+  return { onOpen };
 }
 
 describe("SessionSidebar", () => {
-  it("quick-connects user@host and asks for a user when missing", async () => {
-    const { onOpen, onSshDialog } = setup();
-    const box = screen.getByLabelText("Quick connect");
-    await userEvent.type(box, "pi@10.0.0.9:2222{Enter}");
-    expect(onOpen).toHaveBeenCalledWith({
-      kind: "ssh",
-      host: "10.0.0.9",
-      port: 2222,
-      user: "pi",
-      auth: { kind: "password" },
-    });
-    await userEvent.type(box, "example.com{Enter}");
-    expect(onSshDialog).toHaveBeenCalledWith(
-      expect.objectContaining({ host: "example.com", user: "" }),
-    );
-    await userEvent.type(box, "telnet://router.lan{Enter}");
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: "telnet", host: "router.lan", port: 23 });
-    await userEvent.type(box, "ftps://me@files.lan{Enter}");
-    expect(onOpen).toHaveBeenLastCalledWith({
-      kind: "ftp",
-      host: "files.lan",
-      port: 21,
-      user: "me",
-      security: "explicit",
-      active: false,
-    });
-    await userEvent.type(box, "bad host{Enter}");
-    expect(screen.getByText(/does not look right/)).toBeTruthy();
-  });
-
-  it("shows folders, searches and opens a saved session with its id", async () => {
+  it("shows folders, opens a saved session with its id, and imports from the menu", async () => {
     const { onOpen } = setup();
     expect(screen.getByText("prod")).toBeTruthy();
     fireEvent.doubleClick(screen.getByText("web"));
     expect(onOpen).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: "a1", name: "web", host: "web.example" }),
     );
-    await userEvent.type(screen.getByLabelText("Search sessions"), "#nope");
-    expect(screen.getByText("No matching sessions.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^Import/ }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /PuTTY/ }));
+    expect(invoke).toHaveBeenCalledWith("sessions_import", { source: "putty" });
   });
 });
 

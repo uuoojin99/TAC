@@ -23,7 +23,15 @@ import {
   type PaneId,
 } from "./layout";
 import { NewTabPage } from "./NewTabPage";
-import { SidebarIcon } from "../../components/icons";
+import {
+  BroadcastIcon,
+  DuplicateIcon,
+  FolderIcon,
+  SidebarIcon,
+  SplitDownIcon,
+  SplitRightIcon,
+} from "../../components/icons";
+import { PanelHead } from "../../components/PanelHead";
 import { targetLabel, type SshTarget } from "../ssh/api";
 import { SshConnectDialog } from "../ssh/SshConnectDialog";
 import { serialLabel, telnetLabel } from "../line/api";
@@ -43,6 +51,7 @@ import { KeyDialog } from "../ssh/KeyManager";
 import { pruneBroadcast, setBroadcast, useBroadcast } from "./broadcast";
 import "../snippets/snippets.css";
 import { TabBar, type TabView } from "./TabBar";
+import { StatusBar } from "./StatusBar";
 import { useCloseGuard } from "./useCloseGuard";
 import {
   activeTabOf,
@@ -321,15 +330,18 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
   const tabViews: TabView[] = state.tabs.map((tab) => {
     const target = state.panes[tab.activePane]?.target ?? null;
     const ids = paneIds(tab.root);
-    // Red if any pane of the tab lost its connection, else the active pane's.
+    // Red if any pane of the tab lost its connection, else the active pane's
+    // (or another pane's when the active one is a new-tab page).
     const states = ids.map((id) => getPane(id)?.state);
-    const lit = states.includes("disconnected") ? "disconnected" : getPane(tab.activePane)?.state;
+    const lit = states.includes("disconnected")
+      ? "disconnected"
+      : (getPane(tab.activePane)?.state ?? states.find(Boolean));
     return {
       id: tab.id,
       title: tab.title ?? autoTitle(tab.activePane),
       active: tab.id === state.activeTab,
       kind: target ? target.kind : "new",
-      state: target && target.kind !== "ftp" ? lit : undefined,
+      state: target?.kind === "ftp" ? undefined : lit,
     };
   });
 
@@ -579,23 +591,47 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
             return true;
           }}
         />
+        <div className="toolbar-group">
+          {(
+            [
+              ["duplicateTab", t("toolbar.duplicate"), <DuplicateIcon key="i" />],
+              ["splitRight", t("keybindings.commands.splitRight"), <SplitRightIcon key="i" />],
+              ["splitDown", t("keybindings.commands.splitDown"), <SplitDownIcon key="i" />],
+            ] as const
+          ).map(([command, label, icon]) => (
+            <button
+              key={command}
+              type="button"
+              className="toolbar-button icon-button"
+              aria-label={label}
+              title={label}
+              disabled={!activeTab}
+              onClick={() => runCommand(command)}
+            >
+              {icon}
+            </button>
+          ))}
+        </div>
+        <span className="toolbar-sep" aria-hidden="true" />
         <button
           type="button"
-          className="toolbar-button"
+          className="toolbar-button icon-button"
           aria-pressed={filePanel}
+          aria-label={t("files.toggle")}
           title={t("files.toggle")}
           onClick={toggleFiles}
         >
-          {t("files.title")}
+          <FolderIcon />
         </button>
         <button
           type="button"
-          className="toolbar-button"
+          className="toolbar-button icon-button"
           aria-pressed={Boolean(broadcast)}
+          aria-label={t("broadcast.toggle")}
           title={t("broadcast.toggle")}
           onClick={() => setPalette("broadcast")}
         >
-          {t("broadcast.button")}
+          <BroadcastIcon />
         </button>
         {toolbarEnd}
       </div>
@@ -616,16 +652,11 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
         {sidebar && (
           <div className="side-slot" style={{ width: widths.sidebar }}>
             <div className="side-col">
-              <PanelHead title={t("sessions.title")} onClose={toggleSidebar} />
               <SessionSidebar
                 shells={shells}
                 shellLabel={shellLabel}
                 onOpen={openTarget}
-                onSshDialog={(initial) => {
-                  setSshInitial(initial);
-                  setSshFor(null);
-                  setSshDialog(true);
-                }}
+                onClose={toggleSidebar}
               />
             </div>
             <Resizer
@@ -786,6 +817,14 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
           </div>
         )}
       </div>
+      <StatusBar
+        paneId={activeTab?.activePane ?? null}
+        target={activeTab ? (state.panes[activeTab.activePane]?.target ?? null) : null}
+        shellName={(id) => {
+          const shell = shellById.get(id);
+          return shell ? shellLabel(shell) : id;
+        }}
+      />
       {paneGhost && (
         <div
           className="tab-ghost"
@@ -970,24 +1009,5 @@ function Resizer({
         handle.addEventListener("pointercancel", up);
       }}
     />
-  );
-}
-
-/** Title row of a side panel with its close button. */
-function PanelHead({ title, onClose }: { title: string; onClose: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <div className="panel-head">
-      <span>{title}</span>
-      <button
-        type="button"
-        className="panel-close"
-        aria-label={t("panel.close")}
-        title={t("panel.close")}
-        onClick={onClose}
-      >
-        ×
-      </button>
-    </div>
   );
 }

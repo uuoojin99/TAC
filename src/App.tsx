@@ -14,7 +14,7 @@ import { KeyManager } from "./features/ssh/KeyManager";
 import { DiagSettings } from "./features/diag/DiagSettings";
 import { AppearanceSettings } from "./features/settings/AppearanceSettings";
 import { toggleTheme, useAppearance } from "./features/settings/appearance";
-import { MoonIcon, SunIcon } from "./components/icons";
+import { GearIcon, MoonIcon, SunIcon } from "./components/icons";
 import { startVault } from "./features/vault/vault";
 import { VaultSettings } from "./features/vault/VaultUI";
 import { Workspace } from "./features/workspace/Workspace";
@@ -122,11 +122,13 @@ export function App() {
   const settingsButton = (
     <button
       type="button"
-      className="toolbar-button"
+      className="toolbar-button icon-button"
       aria-haspopup="dialog"
+      aria-label={t("toolbar.settings")}
+      title={t("toolbar.settings")}
       onClick={() => setSettingsOpen(true)}
     >
-      {t("toolbar.settings")}
+      <GearIcon />
     </button>
   );
 

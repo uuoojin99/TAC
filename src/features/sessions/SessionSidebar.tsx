@@ -3,10 +3,11 @@ import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import type { ShellInfo } from "../terminal/api";
 import { describeError } from "../terminal/errors";
-import type { SshTarget } from "../ssh/api";
 import type { SessionTarget } from "../workspace/model";
 import { sessionsApi, useSessions, type SavedSession, type SavedTarget } from "./api";
-import { fromRecent, quickTarget, searchSessions, targetText, toSessionTarget } from "./search";
+import { fromRecent, targetText, toSessionTarget } from "./search";
+import { PanelHead } from "../../components/PanelHead";
+import { ImportIcon, PlusIcon } from "../../components/icons";
 import { SessionEditor, type EditorDraft } from "./SessionEditor";
 import { allFolders, buildTree, type FolderNode, type SortOrder } from "./tree";
 import "./sessions.css";
@@ -15,13 +16,12 @@ interface Props {
   shells: ShellInfo[];
   shellLabel: (s: ShellInfo) => string;
   onOpen: (target: SessionTarget) => void;
-  /** Opens the full SSH dialog, prefilled (quick connect without a user name). */
-  onSshDialog: (initial: SshTarget) => void;
+  /** Closes the panel. */
+  onClose?: () => void;
 }
 
 const SORT_KEY = "tac.sessions.sort";
 const COLLAPSED_KEY = "tac.sessions.collapsed";
-const RECENT_SHOWN = 5;
 const KIND_LETTER: Record<SavedTarget["kind"], string> = {
   ssh: "S",
   telnet: "T",
@@ -54,13 +54,11 @@ interface Menu {
   folder?: string;
 }
 
-export function SessionSidebar({ shells, shellLabel, onOpen, onSshDialog }: Props) {
+export function SessionSidebar({ shells, shellLabel, onOpen, onClose }: Props) {
   const { t } = useTranslation();
-  const { sessions, recent } = useSessions();
-  const [quick, setQuick] = useState("");
-  const [query, setQuery] = useState("");
-  const [quickError, setQuickError] = useState(false);
-  const [sort, setSort] = useState<SortOrder>(() => readJson(SORT_KEY, "name"));
+  const { sessions } = useSessions();
+  const [sort] = useState<SortOrder>(() => readJson(SORT_KEY, "name"));
+  const [importMenu, setImportMenu] = useState<{ x: number; y: number } | null>(null);
   const [collapsed, setCollapsed] = useState<string[]>(() => readJson(COLLAPSED_KEY, []));
   const [editing, setEditing] = useState<EditorDraft | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -76,6 +74,17 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onSshDialog }: Prop
   }, []);
 
   useEffect(() => {
+    if (!importMenu) return;
+    const close = () => setImportMenu(null);
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("blur", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("blur", close);
+    };
+  }, [importMenu]);
+
+  useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(null);
     window.addEventListener("pointerdown", close);
@@ -88,24 +97,8 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onSshDialog }: Prop
 
   const tree = useMemo(() => buildTree(sessions, sort), [sessions, sort]);
   const folders = useMemo(() => allFolders(sessions), [sessions]);
-  const results = useMemo(
-    () => (query.trim() ? searchSessions(sessions, query) : null),
-    [sessions, query],
-  );
 
   const connect = (s: SavedSession) => onOpen(toSessionTarget(s));
-
-  const quickConnect = () => {
-    const picked = quickTarget(quick);
-    if (!picked) {
-      setQuickError(true);
-      return;
-    }
-    setQuickError(false);
-    setQuick("");
-    if ("open" in picked) onOpen(picked.open);
-    else onSshDialog(picked.dialog);
-  };
 
   const toggleFolder = (path: string) => {
     const next = collapsed.includes(path)
@@ -226,60 +219,32 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onSshDialog }: Prop
 
   return (
     <aside className="session-sidebar" aria-label={t("sessions.title")}>
-      <form
-        className="quick-connect"
-        onSubmit={(e) => {
-          e.preventDefault();
-          quickConnect();
-        }}
-      >
-        <input
-          value={quick}
-          onChange={(e) => {
-            setQuick(e.target.value);
-            setQuickError(false);
-          }}
-          placeholder={t("sessions.quickPlaceholder")}
-          aria-label={t("sessions.quick")}
-          aria-invalid={quickError || undefined}
-          spellCheck={false}
-        />
-        <button type="submit">{t("ssh.connect")}</button>
-      </form>
-      {quickError && <p className="sidebar-error">{t("sessions.quickInvalid")}</p>}
-
-      <div className="sidebar-tools">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t("sessions.searchPlaceholder")}
-          aria-label={t("sessions.search")}
-        />
-        <button type="button" onClick={() => newSession()} title={t("sessions.new")}>
-          +
+      <PanelHead title={t("sessions.title")} onClose={onClose}>
+        <button
+          type="button"
+          className="panel-icon"
+          aria-label={t("sessions.new")}
+          title={t("sessions.new")}
+          onClick={() => newSession()}
+        >
+          <PlusIcon />
         </button>
-      </div>
-      <div className="sidebar-subtools">
-        <select
-          value={sort}
-          aria-label={t("sessions.sort")}
-          onChange={(e) => {
-            const v = e.target.value as SortOrder;
-            setSort(v);
-            writeJson(SORT_KEY, v);
+        <button
+          type="button"
+          className="panel-icon"
+          aria-label={t("sessions.import")}
+          title={t("sessions.import")}
+          aria-haspopup="menu"
+          aria-expanded={importMenu !== null}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            setImportMenu(importMenu ? null : { x: box.left, y: box.bottom + 2 });
           }}
         >
-          <option value="name">{t("sessions.sortName")}</option>
-          <option value="recent">{t("sessions.sortRecent")}</option>
-        </select>
-        <button type="button" className="link-button" onClick={() => void runImport("sshConfig")}>
-          {t("sessions.importSshConfig")}
+          <ImportIcon />
         </button>
-        <button type="button" className="link-button" onClick={() => void runImport("putty")}>
-          {t("sessions.importPutty")}
-        </button>
-      </div>
+      </PanelHead>
       {notice && (
         <p className="sidebar-notice" role="status">
           {notice}{" "}
@@ -290,73 +255,52 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onSshDialog }: Prop
       )}
 
       <div className="sidebar-scroll">
-        {results ? (
-          results.length ? (
-            <ul className="session-list">{results.map((s) => sessionRow(s, 0, true))}</ul>
+        <section>
+          <h3 className="sidebar-heading">{t("sessions.saved")}</h3>
+          {sessions.length === 0 ? (
+            <div className="sidebar-empty">
+              <p>{t("sessions.empty")}</p>
+              <button type="button" onClick={() => newSession()}>
+                {t("sessions.new")}
+              </button>
+            </div>
           ) : (
-            <p className="sidebar-empty">{t("sessions.noResults")}</p>
-          )
-        ) : (
-          <>
-            {recent.length > 0 && (
-              <section>
-                <h3 className="sidebar-heading">
-                  {t("sessions.recent")}
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() => void sessionsApi.clearRecent()}
-                  >
-                    {t("sessions.clearRecent")}
-                  </button>
-                </h3>
-                <ul className="session-list">
-                  {recent.slice(0, RECENT_SHOWN).map((r) => (
-                    <li key={`${targetText(r.target)}-${r.at}`} className="recent-item">
-                      <button
-                        type="button"
-                        className="session-row"
-                        onDoubleClick={() => onOpen(fromRecent(r.target))}
-                        onKeyDown={(e) => e.key === "Enter" && onOpen(fromRecent(r.target))}
-                        title={t("sessions.recentHint")}
-                      >
-                        <span className={`session-kind ${r.target.kind}`} aria-hidden="true">
-                          {KIND_LETTER[r.target.kind]}
-                        </span>
-                        <span className="session-name">{targetText(r.target)}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="recent-save"
-                        onClick={() => newSession("", r.target)}
-                        title={t("sessions.saveRecent")}
-                      >
-                        {t("sessions.save")}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            <section>
-              <h3 className="sidebar-heading">{t("sessions.saved")}</h3>
-              {sessions.length === 0 ? (
-                <div className="sidebar-empty">
-                  <p>{t("sessions.empty")}</p>
-                  <button type="button" onClick={() => newSession()}>
-                    {t("sessions.new")}
-                  </button>
-                </div>
-              ) : (
-                <ul className="session-list">
-                  {tree.folders.map((f) => folderNode(f, 0))}
-                  {tree.sessions.map((s) => sessionRow(s, 0))}
-                </ul>
-              )}
-            </section>
-          </>
-        )}
+            <ul className="session-list">
+              {tree.folders.map((f) => folderNode(f, 0))}
+              {tree.sessions.map((s) => sessionRow(s, 0))}
+            </ul>
+          )}
+        </section>
       </div>
+      {importMenu && (
+        <div
+          className="context-menu"
+          role="menu"
+          style={{ left: importMenu.x, top: importMenu.y }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setImportMenu(null);
+              void runImport("sshConfig");
+            }}
+          >
+            {t("sessions.importSshConfig")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setImportMenu(null);
+              void runImport("putty");
+            }}
+          >
+            {t("sessions.importPutty")}
+          </button>
+        </div>
+      )}
 
       {menu && (
         <div

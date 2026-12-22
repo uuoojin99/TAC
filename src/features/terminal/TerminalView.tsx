@@ -253,6 +253,8 @@ export function TerminalView({
     };
 
     updatePane(paneId, {
+      cols: term.cols,
+      rows: term.rows,
       kind: current.kind,
       sessionId: null,
       cwd: null,
@@ -304,6 +306,7 @@ export function TerminalView({
       term.onData(userInput),
       term.onBinary((d) => input.push(binaryToBytes(d))),
       term.onResize(({ cols, rows }) => {
+        updatePane(paneId, { cols, rows });
         if (sessionId !== null) void terminalApi.resize(sessionId, cols, rows).catch(() => {});
       }),
     ];
