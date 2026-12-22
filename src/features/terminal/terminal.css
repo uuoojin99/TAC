@@ -135,3 +135,13 @@
   border-color: #d97706;
   border-width: 2px;
 }
+
+.terminal-ghost {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  white-space: pre;
+  line-height: normal;
+  opacity: 0.45;
+  color: inherit;
+}

@@ -24,11 +24,19 @@ import type { FtpTarget } from "../files/api";
  * a saved session carries its id (so Rust can use a saved password) and name.
  */
 export type SessionTarget =
-  | { kind: "local"; shellId: string; name?: string }
-  | ({ kind: "ssh"; sessionId?: string; name?: string } & SshTarget)
-  | ({ kind: "telnet"; sessionId?: string; name?: string } & TelnetTarget)
-  | ({ kind: "serial"; sessionId?: string; name?: string } & SerialSettings)
-  | ({ kind: "ftp"; sessionId?: string; name?: string } & FtpTarget);
+  | { kind: "local"; shellId: string; name?: string; noHistory?: boolean }
+  | ({ kind: "ssh" } & Saved & SshTarget)
+  | ({ kind: "telnet" } & Saved & TelnetTarget)
+  | ({ kind: "serial" } & Saved & SerialSettings)
+  | ({ kind: "ftp" } & Saved & FtpTarget);
+
+/** What a target from a saved session carries besides the connection. */
+interface Saved {
+  sessionId?: string;
+  name?: string;
+  /** Don't keep a command history for it. */
+  noHistory?: boolean;
+}
 
 export interface PaneInfo {
   target: SessionTarget;

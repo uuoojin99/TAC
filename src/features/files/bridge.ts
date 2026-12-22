@@ -13,6 +13,8 @@ export interface PaneLink {
   /** `user@host`, for the panel title. */
   label?: string;
   send: ((text: string) => void) | null;
+  /** The saved session id, when it came from one (history scope, snippets). */
+  savedId?: string;
 }
 
 const panes = new Map<string, PaneLink>();
@@ -25,7 +27,34 @@ export function updatePane(paneId: string, patch: Partial<PaneLink>) {
 }
 
 export function removePane(paneId: string) {
+  outputs.delete(paneId);
   if (panes.delete(paneId)) listeners.forEach((l) => l());
+}
+
+export function getPane(paneId: string): PaneLink | null {
+  return panes.get(paneId) ?? null;
+}
+
+/** Terminal output, decoded, for macros waiting on a prompt. */
+const outputs = new Map<string, { decoder: TextDecoder; listeners: Set<(text: string) => void> }>();
+
+export function emitOutput(paneId: string, bytes: Uint8Array) {
+  const o = outputs.get(paneId);
+  if (!o || o.listeners.size === 0) return;
+  const text = o.decoder.decode(bytes, { stream: true });
+  o.listeners.forEach((l) => l(text));
+}
+
+export function onOutput(paneId: string, listener: (text: string) => void): () => void {
+  let o = outputs.get(paneId);
+  if (!o) {
+    o = { decoder: new TextDecoder(), listeners: new Set() };
+    outputs.set(paneId, o);
+  }
+  o.listeners.add(listener);
+  return () => {
+    o.listeners.delete(listener);
+  };
 }
 
 export function usePane(paneId: string | null): PaneLink | null {

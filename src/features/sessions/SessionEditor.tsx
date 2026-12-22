@@ -21,6 +21,7 @@ export interface EditorDraft {
   tags: string[];
   target: SavedTarget;
   secret?: SavedSession["secret"];
+  noHistory?: boolean;
 }
 
 interface Props {
@@ -82,6 +83,7 @@ export function SessionEditor({
     draft.target.kind === "local" ? draft.target.shellId : (shells[0]?.id ?? ""),
   );
   const [clearSecret, setClearSecret] = useState(false);
+  const [noHistory, setNoHistory] = useState(Boolean(draft.noHistory));
   const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<string | null>(null);
@@ -166,6 +168,7 @@ export function SessionEditor({
           .map((x) => x.trim())
           .filter(Boolean),
         target,
+        noHistory: kind === "ftp" ? false : noHistory,
       });
       if ((kind === "ssh" || kind === "ftp") && vault?.unlocked) {
         if (secret) await sessionsApi.setSecret(saved.id, secret);
@@ -362,6 +365,16 @@ export function SessionEditor({
               placeholder={t("sessions.tagsPlaceholder")}
             />
           </label>
+          {kind !== "ftp" && (
+            <label className="vault-check">
+              <input
+                type="checkbox"
+                checked={noHistory}
+                onChange={(e) => setNoHistory(e.target.checked)}
+              />
+              {t("history.noHistory")}
+            </label>
+          )}
           {kind === "ftp" && (
             <label className="vault-check">
               <input

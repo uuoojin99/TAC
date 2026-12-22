@@ -19,6 +19,8 @@ export interface SavedSession {
   tags: string[];
   target: SavedTarget;
   lastUsed: number | null;
+  /** Commands typed in this session are not kept in the history. */
+  noHistory?: boolean;
   /** Whether a password or passphrase is saved; "unknown" while the vault is locked. */
   secret: "saved" | "none" | "unknown";
 }
@@ -34,6 +36,7 @@ export interface SessionInput {
   folder: string;
   tags: string[];
   target: SavedTarget;
+  noHistory?: boolean;
 }
 
 interface SessionsView {

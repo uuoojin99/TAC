@@ -25,6 +25,9 @@ export const COMMANDS = [
   "copy",
   "paste",
   "search",
+  "snippets",
+  "history",
+  "broadcast",
 ] as const;
 
 export type Command = (typeof COMMANDS)[number];
@@ -51,6 +54,9 @@ export const DEFAULT_BINDINGS: Bindings = {
   copy: "Ctrl+Shift+C",
   paste: "Ctrl+Shift+V",
   search: "Ctrl+Shift+F",
+  snippets: "Ctrl+Shift+S",
+  history: "Ctrl+Shift+H",
+  broadcast: "Ctrl+Shift+B",
 };
 
 const CODE_NAMES: Record<string, string> = {

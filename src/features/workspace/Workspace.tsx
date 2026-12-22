@@ -21,6 +21,15 @@ import { SessionSidebar } from "../sessions/SessionSidebar";
 import { FilePanel } from "../files/FilePanel";
 import { FtpView } from "../files/FtpView";
 import { TransferConflict } from "../files/TransferList";
+import { getPane } from "../files/bridge";
+import { SnippetPalette } from "../snippets/SnippetPalette";
+import { HistoryPalette } from "../snippets/HistoryPalette";
+import { snippetsFor, useSnippets, type Snippet } from "../snippets/api";
+import { MacroError, runSteps } from "../snippets/run";
+import { historyScope } from "../snippets/scope";
+import { BroadcastDialog } from "./BroadcastDialog";
+import { pruneBroadcast, setBroadcast, useBroadcast } from "./broadcast";
+import "../snippets/snippets.css";
 import { TabBar } from "./TabBar";
 import { useCloseGuard } from "./useCloseGuard";
 import {
@@ -112,6 +121,19 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
   // Bumped to give keyboard focus back to the active terminal (after a
   // rename or a dialog), since those take focus away from it.
   const [focusRequest, setFocusRequest] = useState(0);
+  const [palette, setPalette] = useState<"snippets" | "history" | "broadcast" | null>(null);
+  const [macro, setMacro] = useState<
+    | { state: "running"; name: string; abort: AbortController }
+    | {
+        state: "failed";
+        name: string;
+        reason: Exclude<MacroError["reason"], "cancelled">;
+        step: number;
+      }
+    | null
+  >(null);
+  const broadcast = useBroadcast();
+  const snippets = useSnippets();
   const refocus = useCallback(() => setFocusRequest((n) => n + 1), []);
   const areaRef = useRef<HTMLDivElement>(null);
 
@@ -188,6 +210,14 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
           return dispatch({ type: "cycleTab", offset: 1 });
         case "prevTab":
           return dispatch({ type: "cycleTab", offset: -1 });
+        case "snippets":
+        case "history":
+        case "broadcast": {
+          const pane = tab && stateRef.current.panes[tab.activePane];
+          if (command !== "broadcast" && (!pane || pane.target.kind === "ftp")) return;
+          setPalette(command);
+          return;
+        }
         case "splitRight":
         case "splitDown":
           return dispatch({
@@ -208,7 +238,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
   // terminal already handled arrive with defaultPrevented set.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || confirm || sshDialog) return;
+      if (e.defaultPrevented || confirm || sshDialog || palette) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, select, textarea:not(.xterm-helper-textarea)")) return;
       const command = commandFor(getBindings(), e);
@@ -218,7 +248,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [runCommand, confirm, sshDialog]);
+  }, [runCommand, confirm, sshDialog, palette]);
 
   useCloseGuard(
     () => running.current.size > 0,
@@ -310,6 +340,65 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
     });
   const multiPane = activeTab ? paneIds(activeTab.root).length > 1 : false;
 
+  // Panes that closed leave the broadcast.
+  const alivePanes = Object.keys(state.panes).join("\n");
+  useEffect(() => {
+    pruneBroadcast(alivePanes.split("\n"));
+  }, [alivePanes]);
+
+  const terminalPanes = state.tabs.flatMap((tab) =>
+    paneIds(tab.root)
+      .filter((id) => state.panes[id] && state.panes[id]!.target.kind !== "ftp")
+      .map((id) => ({
+        paneId: id,
+        label: autoTitle(id),
+        tab: tab.title ?? autoTitle(tab.activePane),
+      })),
+  );
+  const activePaneId = activeTab?.activePane ?? null;
+  const activeTarget = activePaneId ? state.panes[activePaneId]?.target : undefined;
+  const activeTerminal = activeTarget && activeTarget.kind !== "ftp" ? activeTarget : undefined;
+  const activeSaved =
+    activeTerminal && activeTerminal.kind !== "local" ? activeTerminal.sessionId : undefined;
+  /** Where a snippet or history pick goes: every broadcast target, or the active pane. */
+  const sendTargets = (): string[] =>
+    activePaneId && broadcast?.includes(activePaneId)
+      ? broadcast
+      : activePaneId
+        ? [activePaneId]
+        : [];
+
+  const closePalette = () => {
+    setPalette(null);
+    refocus();
+  };
+
+  const runSnippet = (snippet: Snippet, values: Record<string, string>) => {
+    closePalette();
+    if (macro?.state === "running") macro.abort.abort();
+    const abort = new AbortController();
+    const name = snippet.name;
+    const long = snippet.steps.length > 1;
+    if (long) setMacro({ state: "running", name, abort });
+    runSteps(sendTargets(), snippet.steps, values, abort.signal)
+      .then(() => setMacro((m) => (m?.state === "running" && m.abort === abort ? null : m)))
+      .catch((e: unknown) => {
+        if (!(e instanceof MacroError) || e.reason === "cancelled") {
+          setMacro((m) => (m?.state === "running" && m.abort === abort ? null : m));
+          return;
+        }
+        setMacro({ state: "failed", name, reason: e.reason, step: e.step + 1 });
+      });
+  };
+
+  const pickHistory = (command: string, run: boolean) => {
+    closePalette();
+    for (const id of sendTargets()) {
+      // Ctrl+U clears what is already typed on the line first.
+      getPane(id)?.send?.("\x15" + command + (run ? "\r" : ""));
+    }
+  };
+
   return (
     <div className="workspace">
       <div className="workspace-bar">
@@ -354,8 +443,30 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
         >
           {t("files.title")}
         </button>
+        <button
+          type="button"
+          className="toolbar-button"
+          aria-pressed={Boolean(broadcast)}
+          title={t("broadcast.toggle")}
+          onClick={() => setPalette("broadcast")}
+        >
+          {t("broadcast.button")}
+        </button>
         {toolbarEnd}
       </div>
+      {broadcast && (
+        <div className="broadcast-banner" role="status">
+          <span>{t("broadcast.on", { count: broadcast.length })}</span>
+          <span className="targets">
+            {broadcast
+              .map((id) => terminalPanes.find((p) => p.paneId === id)?.label ?? id)
+              .join(", ")}
+          </span>
+          <button type="button" onClick={() => setBroadcast(null)}>
+            {t("broadcast.stop")}
+          </button>
+        </div>
+      )}
       <div className="workspace-body">
         {sidebar && (
           <SessionSidebar
@@ -385,7 +496,9 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
             return (
               <div
                 key={paneId}
-                className={`pane${active && multiPane ? " pane-active" : ""}`}
+                className={`pane${active && multiPane ? " pane-active" : ""}${
+                  broadcast?.includes(paneId) ? " pane-broadcast" : ""
+                }`}
                 style={{
                   left: pct(place.rect.x),
                   top: pct(place.rect.y),
@@ -413,6 +526,11 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
                       onRunningChange={(r) => setRunning(paneId, r)}
                       onCommand={runCommand}
                       focusRequest={focusRequest}
+                      broadcast={broadcast?.includes(paneId) ?? false}
+                      snippets={snippetsFor(
+                        snippets,
+                        target.kind !== "local" ? target.sessionId : undefined,
+                      )}
                     />
                   );
                 })()}
@@ -437,6 +555,56 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
         {filePanel && <FilePanel paneId={activeTab?.activePane ?? null} />}
       </div>
       <TransferConflict />
+      {macro && (
+        <div className={`macro-status${macro.state === "failed" ? " failed" : ""}`} role="status">
+          <span>
+            {macro.state === "running"
+              ? t("snippets.running", { name: macro.name })
+              : t(`snippets.failed.${macro.reason}`, { name: macro.name, step: macro.step })}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (macro.state === "running") macro.abort.abort();
+              setMacro(null);
+            }}
+          >
+            {macro.state === "running" ? t("snippets.stop") : t("snippets.close")}
+          </button>
+        </div>
+      )}
+      {palette === "snippets" && (
+        <SnippetPalette
+          savedId={activeSaved}
+          savedName={activeTerminal?.name}
+          targets={sendTargets().length}
+          onRun={runSnippet}
+          onClose={closePalette}
+        />
+      )}
+      {palette === "history" && activeTerminal && (
+        <HistoryPalette
+          scope={historyScope(activeTerminal)}
+          onPick={pickHistory}
+          onClose={closePalette}
+        />
+      )}
+      {palette === "broadcast" && (
+        <BroadcastDialog
+          panes={terminalPanes}
+          current={broadcast}
+          activePane={activePaneId}
+          onStart={(ids) => {
+            setBroadcast(ids);
+            closePalette();
+          }}
+          onStop={() => {
+            setBroadcast(null);
+            closePalette();
+          }}
+          onClose={closePalette}
+        />
+      )}
       {sshDialog && (
         <SshConnectDialog
           initial={sshInitial ?? lastSsh}

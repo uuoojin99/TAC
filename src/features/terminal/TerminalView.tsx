@@ -8,7 +8,11 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
 import { commandFor, getBindings, useBindings, type Command } from "../keybindings/keybindings";
-import { parseOsc7, removePane, updatePane } from "../files/bridge";
+import { emitOutput, parseOsc7, removePane, updatePane } from "../files/bridge";
+import { getHistorySettings, historyApi, snippetText, type Snippet } from "../snippets/api";
+import { CommandLine } from "../snippets/line";
+import { historyScope } from "../snippets/scope";
+import { forwardInput } from "../workspace/broadcast";
 import { lineApi, serialLabel, telnetLabel } from "../line/api";
 import { sshApi, targetLabel, type PromptRequest } from "../ssh/api";
 import { SshPromptView } from "../ssh/SshPromptView";
@@ -48,6 +52,15 @@ interface Props {
   onCommand: (command: Command) => void;
   /** Changes when the active terminal should take keyboard focus again. */
   focusRequest: number;
+  /** Typing here also goes to the other broadcast targets. */
+  broadcast?: boolean;
+  /** Snippets offered as inline suggestions. */
+  snippets?: Snippet[];
+}
+
+interface Ghost {
+  base: string;
+  rest: string;
 }
 
 const encoder = new TextEncoder();
@@ -69,6 +82,8 @@ export function TerminalView({
   onRunningChange,
   onCommand,
   focusRequest,
+  broadcast,
+  snippets,
 }: Props) {
   const { t } = useTranslation();
   const settings = useTerminalSettings();
@@ -98,7 +113,11 @@ export function TerminalView({
     settingsSnapshot.current = settings;
     callbacks.current = { onFocus, onRunningChange, onCommand };
     targetRef.current = target;
+    liveRef.current = { broadcast: Boolean(broadcast), snippets: snippets ?? [] };
   });
+  const liveRef = useRef({ broadcast: Boolean(broadcast), snippets: snippets ?? [] });
+  const [ghost, setGhost] = useState<(Ghost & { left: number; top: number }) | null>(null);
+  const ghostRef = useRef<Ghost | null>(null);
 
   const copySelection = useCallback(async () => {
     const term = termRef.current;
@@ -157,12 +176,86 @@ export function TerminalView({
       () => {},
     );
     const current = targetRef.current;
+    const scope = historyScope(current);
+    const line = new CommandLine(term);
+    const recording = () => getHistorySettings().record && !current.noHistory;
+
+    // Inline suggestion: the newest history entry (or snippet) that starts
+    // with what is typed, drawn after the cursor; Right arrow takes it.
+    let suggestTimer = 0;
+    let suggestSeq = 0;
+    const placeGhost = (g: Ghost | null) => {
+      ghostRef.current = g;
+      const screen = host.querySelector(".xterm-screen");
+      if (!g || !screen) {
+        setGhost(null);
+        return;
+      }
+      const buf = term.buffer.active;
+      const w = screen.clientWidth / term.cols;
+      const h = screen.clientHeight / term.rows;
+      const offset = screen.getBoundingClientRect();
+      const root = host.getBoundingClientRect();
+      setGhost({
+        ...g,
+        left: offset.left - root.left + buf.cursorX * w,
+        top: offset.top - root.top + buf.cursorY * h,
+      });
+    };
+    const scheduleSuggest = () => {
+      window.clearTimeout(suggestTimer);
+      if (ghostRef.current) placeGhost(null);
+      if (!getHistorySettings().suggest) return;
+      suggestTimer = window.setTimeout(() => {
+        const text = line.current();
+        if (!text || text.length < 2 || !line.atEnd()) return;
+        const seq = ++suggestSeq;
+        const fromSnippet = liveRef.current.snippets
+          .map(snippetText)
+          .find((x) => x.startsWith(text) && x.length > text.length && !x.includes("\n"));
+        void historyApi
+          .suggest(scope, text)
+          .catch(() => null)
+          .then((found) => {
+            const pick = found ?? fromSnippet;
+            if (seq !== suggestSeq || !pick) return;
+            if (line.current() !== text || !line.atEnd()) return;
+            placeGhost({ base: text, rest: pick.slice(text.length) });
+          });
+      }, 150);
+    };
+    // Output may move the cursor: keep the suggestion only while it still fits.
+    let checkFrame = 0;
+    const recheckGhost = () => {
+      if (!ghostRef.current) return;
+      cancelAnimationFrame(checkFrame);
+      checkFrame = requestAnimationFrame(() => {
+        const g = ghostRef.current;
+        if (!g) return;
+        if (line.current() === g.base && line.atEnd()) placeGhost(g);
+        else placeGhost(null);
+      });
+    };
+
+    /** Everything the user types goes through here. */
+    const userInput = (d: string) => {
+      const done = line.input(d);
+      if (done && recording()) void historyApi.add(scope, done).catch(() => {});
+      input.push(encoder.encode(d));
+      if (liveRef.current.broadcast) forwardInput(paneId, d);
+      scheduleSuggest();
+    };
+
     updatePane(paneId, {
       kind: current.kind,
       sessionId: null,
       cwd: null,
       label: current.kind === "ssh" ? targetLabel(current) : undefined,
-      send: (text) => input.push(encoder.encode(text)),
+      savedId: current.kind !== "local" ? current.sessionId : undefined,
+      send: (text) => {
+        line.reset();
+        input.push(encoder.encode(text));
+      },
     });
     // OSC 7: the shell reports its folder (`file://host/path`).
     const osc7 = term.parser.registerOscHandler(7, (data) => {
@@ -186,7 +279,13 @@ export function TerminalView({
       }
       if (isLiteralCtrlV(e)) {
         e.preventDefault();
-        if (e.type === "keydown") input.push(encoder.encode(CTRL_V));
+        if (e.type === "keydown") userInput(CTRL_V);
+        return false;
+      }
+      const g = ghostRef.current;
+      if (g && e.code === "ArrowRight" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+        e.preventDefault();
+        if (e.type === "keydown") userInput(g.rest);
         return false;
       }
       return true;
@@ -196,7 +295,7 @@ export function TerminalView({
     term.textarea?.addEventListener("focus", onTextareaFocus);
 
     const subs = [
-      term.onData((d) => input.push(encoder.encode(d))),
+      term.onData(userInput),
       term.onBinary((d) => input.push(binaryToBytes(d))),
       term.onResize(({ cols, rows }) => {
         if (sessionId !== null) void terminalApi.resize(sessionId, cols, rows).catch(() => {});
@@ -218,7 +317,11 @@ export function TerminalView({
     };
     const onData = (bytes: Uint8Array) => {
       if (disposed) return;
-      term.write(bytes, () => ack.add(bytes.length));
+      term.write(bytes, () => {
+        ack.add(bytes.length);
+        recheckGhost();
+      });
+      emitOutput(paneId, bytes);
     };
     // A question the SSH connection is waiting on; cancelled if the pane goes away.
     let pendingPrompt: number | null = null;
@@ -298,6 +401,8 @@ export function TerminalView({
       answerRef.current = null;
       startRef.current = null;
       osc7.dispose();
+      window.clearTimeout(suggestTimer);
+      cancelAnimationFrame(checkFrame);
       removePane(paneId);
       observer.disconnect();
       cancelAnimationFrame(frame);
@@ -370,6 +475,20 @@ export function TerminalView({
         />
       )}
       <div className="terminal-host" ref={hostRef} />
+      {ghost && (
+        <div
+          className="terminal-ghost"
+          aria-hidden="true"
+          style={{
+            left: ghost.left,
+            top: ghost.top,
+            fontFamily: settings.fontFamily,
+            fontSize: settings.fontSize,
+          }}
+        >
+          {ghost.rest}
+        </div>
+      )}
       {overlay && (
         <div className="terminal-overlay" role="status">
           <p>{overlay}</p>

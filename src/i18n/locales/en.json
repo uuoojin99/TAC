@@ -132,7 +132,10 @@
       "resizeDown": "Move divider down",
       "copy": "Copy",
       "paste": "Paste",
-      "search": "Find"
+      "search": "Find",
+      "snippets": "Snippets and macros",
+      "history": "Search history",
+      "broadcast": "Type in several sessions"
     },
     "change": "Change shortcut for {{command}}",
     "clear": "Remove shortcut for {{command}}",
@@ -410,5 +413,81 @@
       "resume": "Resume (when possible)",
       "skip": "Skip"
     }
+  },
+  "snippets": {
+    "title": "Snippets and macros",
+    "search": "Find by name or command",
+    "empty": "No snippets yet. Create one with New snippet.",
+    "macro": "macro",
+    "sessionOnly": "this session",
+    "run": "Run",
+    "edit": "Edit",
+    "new": "New snippet",
+    "close": "Close",
+    "back": "Back",
+    "save": "Save",
+    "delete": "Delete",
+    "confirmDelete": "Really delete",
+    "broadcastNote": "Runs in the {{count}} sessions you are typing into at once.",
+    "varsHint": "Enter the values for the {{example}} places in the command.",
+    "name": "Name",
+    "scope": "Used in",
+    "scopeAll": "Every session",
+    "scopeThis": "This session only ({{name}})",
+    "scopeOther": "Another saved session only",
+    "noSecrets": "Snippets are stored without encryption. Don't put passwords or keys in them.",
+    "stepKind": "Step type",
+    "steps": {
+      "send": "Type",
+      "wait": "Wait",
+      "waitFor": "Wait for prompt"
+    },
+    "text": "Command to send",
+    "textPlaceholder": "e.g. cd {{example}}  (asked for when it runs)",
+    "enter": "Press Enter",
+    "seconds": "s",
+    "waitText": "Text to wait for (e.g. $ )",
+    "timeout": "up to",
+    "up": "Move up",
+    "down": "Move down",
+    "removeStep": "Remove step",
+    "addStep": "Add step",
+    "needName": "Enter a name.",
+    "needStep": "Add at least one step.",
+    "running": "Running '{{name}}'…",
+    "stop": "Stop",
+    "failed": {
+      "timeout": "'{{name}}' step {{step}}: the text it waited for didn't appear.",
+      "closed": "'{{name}}' step {{step}}: the session isn't connected."
+    }
+  },
+  "history": {
+    "title": "Command history",
+    "search": "Find a command",
+    "allSessions": "All sessions",
+    "keys": "Enter inserts · Ctrl+Enter runs",
+    "empty": "No commands recorded.",
+    "locked": "History is encrypted in the credential vault. Unlock the vault to see and record it.",
+    "run": "Run",
+    "remove": "Remove from history",
+    "clearThis": "Clear this session's history",
+    "clearAll": "Clear all history",
+    "noHistory": "Don't keep a command history for this session",
+    "settingsTitle": "History and suggestions",
+    "record": "Record command history (only while the vault is unlocked; password prompts are never recorded)",
+    "suggest": "Suggest completions while typing (take one with →)",
+    "clearEverything": "Clear all history",
+    "cleared": "Cleared."
+  },
+  "broadcast": {
+    "title": "Type in several sessions",
+    "hint": "What you type goes to every chosen session. An orange bar shows at the top while it is on.",
+    "needTwo": "Open at least two terminals first.",
+    "current": "this pane",
+    "start": "Type in {{count}} sessions",
+    "stop": "Stop typing in several",
+    "toggle": "Type in several sessions at once",
+    "button": "Broadcast",
+    "on": "Typing in {{count}} sessions:"
   }
 }

@@ -29,13 +29,13 @@ src-tauri/src/
   transport/   터미널 프로토콜. mod.rs(trait), local.rs(ConPTY), shells.rs(셸 감지), ssh.rs(russh), telnet.rs, serial.rs
   files/       파일 프로토콜. mod.rs(FileProvider trait·경로 도우미), sftp.rs(russh-sftp), scp.rs, ftp.rs(suppaftp), transfer.rs(진행률·취소·이어받기)
   vault/       암호화 저장소. mod.rs(Vault), crypto.rs(Argon2id·XChaCha20), keystore.rs(자격 증명 관리자), backup.rs
-  session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs), 저장 세션(store.rs), 가져오기(import.rs)
+  session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs), 저장 세션(store.rs), 가져오기(import.rs), 히스토리(history.rs), 스니펫(snippets.rs)
   commands/    Tauri command. 입력 검증은 여기서
   error.rs     프런트로 보내는 오류 (code + detail). 프런트가 code를 번역해서 보여 준다
 src-tauri/capabilities/  창별 권한. 새 command는 build.rs COMMANDS와 여기 allow-* 둘 다 추가
 src/
   components/  공용 UI
-  features/    terminal, workspace(탭·분할), keybindings, settings, ssh, sessions(사이드바·편집), vault, updates, line(Telnet·시리얼), files(파일 패널) (snippets는 이후 단계)
+  features/    terminal, workspace(탭·분할), keybindings, settings, ssh, sessions(사이드바·편집), vault, updates, line(Telnet·시리얼), files(파일 패널), snippets(스니펫·매크로·히스토리)
   i18n/        i18n 초기화와 locales/{ko,en}.json
   lib/
 test-env/      테스트 서버 docker compose (SSH, SFTP 없는 SSH, FTP, FTPS 명시적·암시적). VM에서 실행
@@ -85,6 +85,15 @@ docs/
 - 전송은 `ReadStream`/`WriteStream`의 `finish`로 끝낸다(FTP는 서버 응답 확인, SCP는 확인 바이트).
 - 전송 대기열(`files/queue.ts`)은 창 전체에 하나. 동시 전송 수(1–5, 기본 2)와 같은 이름 정책(묻기·덮어쓰기·이어받기·건너뛰기)은 설정 `tac.files.queue`. 일시정지는 취소 후 이어받기로 다시 시작한다. 이어받기는 대기열이 직접 옮긴 바이트가 있을 때만 쓴다(다른 파일에 덧붙이지 않도록).
 - 탐색기에서 끌어다 놓기는 Tauri `onDragDropEvent`로 받는다. 이 때문에 웹뷰 HTML 끌어다 놓기가 꺼지므로 탭 순서 바꾸기는 포인터 이벤트로 한다.
+
+## 스니펫·히스토리·동시 입력
+
+- 스니펫·매크로는 `snippets.json`(평문, 비밀 넣지 말라는 안내). 단계는 `send`(text, enter)·`wait`(ms)·`waitFor`(text, timeoutMs), 최대 10분. `{{이름}}`은 실행할 때 묻는다. 세션 전용(`session`)이나 전역.
+- 매크로 실행(`snippets/run.ts`)은 `files/bridge.ts`의 `send`와 `onOutput`(터미널 출력 복사)을 쓴다. 프롬프트 대기는 `send` 이후 출력 끝 4KiB에서 찾는다.
+- 히스토리는 `history.json`에 vault 데이터 키로 암호화(`Vault::seal_extra`, AAD `tac-history-v1`, vault id 확인). vault가 잠겨 있으면 기록·조회하지 않는다. 잠그면 메모리 사본도 지운다. 최대 5000개, 범위(scope)는 저장 세션 ID 또는 `ssh:user@host` 같은 대상.
+- 명령은 화면에서 읽는다(`snippets/line.ts`): 첫 입력 때 커서 위치부터 Enter 때 줄 끝까지. 대체 화면(vim 등), 에코가 없는 입력, 줄 앞이 비밀번호 프롬프트(`SECRET_PROMPT`)면 기록하지 않는다. 설정 `tac.history`(기록·제안), 세션별 `noHistory`.
+- 인라인 제안: 입력이 멈추면 `history_suggest`(이 세션 먼저) 또는 스니펫, 커서 뒤에 흐리게. → 키로 받는다.
+- 동시 입력(`workspace/broadcast.ts`): 대상 칸에서 친 입력을 다른 대상 칸의 `send`로 보낸다. 켜져 있으면 상단 주황 띠(대상 목록·끄기)와 칸 테두리. 닫힌 칸은 빠지고 둘 미만이면 꺼진다. 스니펫·히스토리 선택도 모든 대상에 간다.
 
 ## 탭·분할·단축키
 

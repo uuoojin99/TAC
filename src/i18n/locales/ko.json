@@ -132,7 +132,10 @@
       "resizeDown": "경계선 아래로",
       "copy": "복사",
       "paste": "붙여넣기",
-      "search": "검색"
+      "search": "검색",
+      "snippets": "스니펫·매크로",
+      "history": "히스토리 검색",
+      "broadcast": "동시 입력"
     },
     "change": "{{command}} 단축키 바꾸기",
     "clear": "{{command}} 단축키 지우기",
@@ -410,5 +413,81 @@
       "resume": "이어서 받기 (가능하면)",
       "skip": "건너뛰기"
     }
+  },
+  "snippets": {
+    "title": "스니펫·매크로",
+    "search": "이름이나 명령으로 찾기",
+    "empty": "스니펫이 없습니다. '새 스니펫'으로 만드세요.",
+    "macro": "매크로",
+    "sessionOnly": "이 세션",
+    "run": "실행",
+    "edit": "편집",
+    "new": "새 스니펫",
+    "close": "닫기",
+    "back": "뒤로",
+    "save": "저장",
+    "delete": "삭제",
+    "confirmDelete": "정말 삭제",
+    "broadcastNote": "동시 입력 중인 {{count}}개 세션에서 실행합니다.",
+    "varsHint": "명령의 {{example}} 자리에 넣을 값을 입력하세요.",
+    "name": "이름",
+    "scope": "쓰는 곳",
+    "scopeAll": "모든 세션",
+    "scopeThis": "이 세션만 ({{name}})",
+    "scopeOther": "다른 저장 세션만",
+    "noSecrets": "스니펫은 암호화하지 않고 저장합니다. 비밀번호나 키는 넣지 마세요.",
+    "stepKind": "단계 종류",
+    "steps": {
+      "send": "입력",
+      "wait": "기다리기",
+      "waitFor": "프롬프트 기다리기"
+    },
+    "text": "보낼 명령",
+    "textPlaceholder": "예: cd {{example}}  (실행할 때 값을 묻습니다)",
+    "enter": "Enter 누르기",
+    "seconds": "초",
+    "waitText": "기다릴 글자 (예: $ )",
+    "timeout": "최대",
+    "up": "위로",
+    "down": "아래로",
+    "removeStep": "단계 삭제",
+    "addStep": "단계 추가",
+    "needName": "이름을 입력하세요.",
+    "needStep": "단계를 하나 이상 넣으세요.",
+    "running": "'{{name}}' 실행 중…",
+    "stop": "중지",
+    "failed": {
+      "timeout": "'{{name}}' {{step}}단계: 기다리던 글자가 나오지 않았습니다.",
+      "closed": "'{{name}}' {{step}}단계: 세션이 연결되어 있지 않습니다."
+    }
+  },
+  "history": {
+    "title": "명령 히스토리",
+    "search": "명령 찾기",
+    "allSessions": "모든 세션",
+    "keys": "Enter 넣기 · Ctrl+Enter 실행",
+    "empty": "기록된 명령이 없습니다.",
+    "locked": "히스토리는 자격 증명 저장소에 암호화되어 있습니다. 저장소를 잠금 해제하면 보이고 기록됩니다.",
+    "run": "실행",
+    "remove": "히스토리에서 삭제",
+    "clearThis": "이 세션 기록 지우기",
+    "clearAll": "모든 기록 지우기",
+    "noHistory": "이 세션의 명령 히스토리를 기록하지 않기",
+    "settingsTitle": "히스토리·자동 완성",
+    "record": "명령 히스토리 기록 (저장소가 잠금 해제되어 있을 때만, 비밀번호 입력은 기록 안 함)",
+    "suggest": "입력 중 자동 완성 제안 (→ 키로 받기)",
+    "clearEverything": "모든 히스토리 지우기",
+    "cleared": "지웠습니다."
+  },
+  "broadcast": {
+    "title": "여러 세션 동시 입력",
+    "hint": "고른 세션에 같은 입력이 함께 갑니다. 켜져 있는 동안 위에 주황색 띠가 보입니다.",
+    "needTwo": "터미널이 두 개 이상 열려 있어야 합니다.",
+    "current": "지금 칸",
+    "start": "{{count}}개 세션에 동시 입력",
+    "stop": "동시 입력 끄기",
+    "toggle": "여러 세션 동시 입력",
+    "button": "동시 입력",
+    "on": "동시 입력 중 ({{count}}개):"
   }
 }
