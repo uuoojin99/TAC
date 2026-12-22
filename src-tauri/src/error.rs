@@ -42,6 +42,7 @@ pub enum ErrorCode {
     FileExists,
     FileUnsupported,
     FileFailed,
+    TlsFailed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

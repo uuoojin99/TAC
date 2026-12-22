@@ -2,12 +2,21 @@
 
 use async_trait::async_trait;
 use russh_sftp::client::error::Error as SftpError;
+use russh_sftp::client::fs::File;
 use russh_sftp::client::SftpSession;
 use russh_sftp::protocol::{FileAttributes, OpenFlags, StatusCode};
 use tokio::io::AsyncSeekExt;
 
 use super::{join, Capabilities, Entry, EntryKind, FileError, FileProvider, Reader, Writer};
 use crate::transport::ssh::SshConnection;
+
+impl super::ReadStream for File {}
+
+impl super::WriteStream for File {
+    fn finish(self: Box<Self>, ok: bool) -> super::BoxFuture<'static, Result<(), FileError>> {
+        super::shutdown_writer(self, ok)
+    }
+}
 
 pub struct SftpProvider {
     session: SftpSession,
@@ -122,7 +131,7 @@ impl FileProvider for SftpProvider {
         Ok(Box::new(file))
     }
 
-    async fn open_write(&self, path: &str, append: bool) -> Result<Writer, FileError> {
+    async fn open_write(&self, path: &str, append: bool, _size: u64) -> Result<Writer, FileError> {
         let flags = if append {
             OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::APPEND
         } else {

@@ -11,6 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::ssh::{validate_target, AuthInput};
+use crate::files::ftp::FtpTarget;
 use crate::transport::serial::SerialSettings;
 use crate::transport::telnet::TelnetTarget;
 use crate::vault::crypto;
@@ -47,6 +48,11 @@ pub enum Target {
     Serial {
         #[serde(flatten)]
         settings: SerialSettings,
+    },
+    /// FTP or FTPS. A file-only session: it opens a file browser tab.
+    Ftp {
+        #[serde(flatten)]
+        ftp: FtpTarget,
     },
 }
 
@@ -191,6 +197,15 @@ pub fn validate_target_input(target: &Target) -> Result<Target, StoreError> {
                 .validate()
                 .map_err(|_| StoreError::Invalid("serial"))?;
             Ok(target.clone())
+        }
+        Target::Ftp { ftp } => {
+            ftp.validate().map_err(|_| StoreError::Invalid("target"))?;
+            Ok(Target::Ftp {
+                ftp: FtpTarget {
+                    host: ftp.host.trim().to_owned(),
+                    ..ftp.clone()
+                },
+            })
         }
     }
 }

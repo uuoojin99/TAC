@@ -10,11 +10,17 @@ use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::State;
 
-use super::ssh::SshConnections;
+use super::sessions::SharedStore;
+use super::ssh::{PromptBroker, PromptRequest, SshConnections};
+use super::vault::SharedVault;
 use crate::error::{AppError, ErrorCode};
+use crate::files::ftp::{self, FtpConnectError, FtpProvider, FtpTarget};
+use crate::files::scp::ScpProvider;
 use crate::files::sftp::SftpProvider;
 use crate::files::transfer::{self, Progress, TransferError};
 use crate::files::{self, Capabilities, Entry, EntryKind, FileError, FileProvider};
+use crate::session::store::{secret_id, Target};
+use crate::transport::ssh::{Prompter, SshPrompt};
 
 /// Most entries removed by one recursive delete.
 const MAX_DELETE: usize = 10_000;
@@ -106,8 +112,98 @@ fn local_path(path: &str) -> Result<PathBuf, AppError> {
 #[serde(rename_all = "camelCase")]
 pub struct Opened {
     pub id: u32,
+    /// `sftp`, `scp` or `ftp`, shown in the panel.
+    pub protocol: &'static str,
     pub home: String,
     pub capabilities: Capabilities,
+}
+
+impl From<FtpConnectError> for AppError {
+    fn from(e: FtpConnectError) -> Self {
+        match e {
+            FtpConnectError::Connect(d) => Self::with_detail(ErrorCode::ConnectFailed, d),
+            FtpConnectError::Timeout => Self::new(ErrorCode::ConnectTimeout),
+            FtpConnectError::AuthFailed => Self::new(ErrorCode::AuthFailed),
+            FtpConnectError::Tls(d) => Self::with_detail(ErrorCode::TlsFailed, d),
+            FtpConnectError::Protocol(d) => Self::with_detail(ErrorCode::ProtocolError, d),
+        }
+    }
+}
+
+/// Password tries before giving up, like most SSH servers.
+const FTP_TRIES: usize = 3;
+
+/// Connects to an FTP or FTPS server. The password comes from the saved
+/// session (when the vault is open) or is asked with `on_prompt`; it stays
+/// in Rust.
+#[allow(clippy::too_many_arguments)] // each argument is one Tauri command parameter
+#[tauri::command]
+pub async fn files_open_ftp(
+    files: State<'_, FileSessions>,
+    prompts: State<'_, PromptBroker>,
+    store: State<'_, SharedStore>,
+    vault: State<'_, SharedVault>,
+    session_id: Option<String>,
+    target: FtpTarget,
+    on_prompt: Channel<PromptRequest>,
+) -> Result<Opened, AppError> {
+    target
+        .validate()
+        .map_err(|f| AppError::with_detail(ErrorCode::InvalidInput, f))?;
+    let mut saved = match &session_id {
+        Some(id) => {
+            store
+                .get(id)
+                .ok_or_else(|| AppError::new(ErrorCode::NotFound))?;
+            vault.secret(&secret_id(id))
+        }
+        None => None,
+    };
+    let prompter = prompts.prompter(on_prompt);
+    tracing::info!(host = %target.host, port = target.port, security = ?target.security, "ftp connecting");
+    let mut retry = false;
+    let mut tries = 0;
+    let (stream, password) = loop {
+        let password = match saved.take() {
+            Some(p) => p,
+            None => {
+                let answer = prompter
+                    .ask(SshPrompt::Password {
+                        user: target.user.clone(),
+                        host: target.host.clone(),
+                        retry,
+                    })
+                    .await
+                    .ok_or_else(|| AppError::new(ErrorCode::Cancelled))?;
+                tries += 1;
+                answer.values.into_iter().next().unwrap_or_default()
+            }
+        };
+        match ftp::connect(&target, &password).await {
+            Ok(stream) => break (stream, password),
+            Err(FtpConnectError::AuthFailed) if tries < FTP_TRIES => retry = true,
+            Err(e) => {
+                tracing::info!(host = %target.host, error = %e, "ftp connect failed");
+                return Err(e.into());
+            }
+        }
+    };
+    let provider = FtpProvider::new(target.clone(), password, stream).await;
+    let home = provider.home().await?;
+    let capabilities = provider.capabilities();
+    let id = files.add(Arc::new(provider));
+    super::line::remember(
+        store.inner(),
+        session_id.as_deref(),
+        Target::Ftp { ftp: target },
+    );
+    tracing::info!(files = id, "ftp opened");
+    Ok(Opened {
+        id,
+        protocol: "ftp",
+        home,
+        capabilities,
+    })
 }
 
 /// Opens SFTP on the SSH connection of terminal session `session_id`.
@@ -120,13 +216,33 @@ pub async fn files_open_sftp(
     let connection = connections
         .get(session_id)
         .ok_or_else(|| AppError::new(ErrorCode::SessionNotFound))?;
-    let provider = SftpProvider::open(&connection).await?;
+    // SFTP first; servers without the subsystem fall back to SCP.
+    let (provider, protocol): (Arc<dyn FileProvider>, &'static str) = match SftpProvider::open(
+        &connection,
+    )
+    .await
+    {
+        Ok(p) => (Arc::new(p), "sftp"),
+        Err(sftp_error) => {
+            tracing::info!(session = session_id, error = %sftp_error, "sftp unavailable, trying scp");
+            match ScpProvider::open(connection).await {
+                Ok(p) => (Arc::new(p), "scp"),
+                Err(_) => return Err(sftp_error.into()),
+            }
+        }
+    };
     let home = provider.home().await?;
     let capabilities = provider.capabilities();
-    let id = files.add(Arc::new(provider));
-    tracing::info!(files = id, session = session_id, "sftp opened");
+    let id = files.add(provider);
+    tracing::info!(
+        files = id,
+        session = session_id,
+        protocol,
+        "file session opened"
+    );
     Ok(Opened {
         id,
+        protocol,
         home,
         capabilities,
     })

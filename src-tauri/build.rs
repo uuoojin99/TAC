@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "ssh_prompt_answer",
     "ssh_prompt_cancel",
     "files_open_sftp",
+    "files_open_ftp",
     "files_close",
     "files_list",
     "files_mkdir",

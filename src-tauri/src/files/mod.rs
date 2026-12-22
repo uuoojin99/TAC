@@ -2,12 +2,16 @@
 //! `TerminalTransport`. The file panel and transfers only see this trait, so
 //! SCP and FTP (stage 8) are new implementations and no UI changes.
 
+pub mod ftp;
+pub mod scp;
 pub mod sftp;
 pub mod transfer;
 
 use async_trait::async_trait;
 use serde::Serialize;
-use tokio::io::{AsyncRead, AsyncWrite};
+use std::future::Future;
+use std::pin::Pin;
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,8 +68,38 @@ pub enum FileError {
     Io(String),
 }
 
-pub type Reader = Box<dyn AsyncRead + Send + Unpin>;
-pub type Writer = Box<dyn AsyncWrite + Send + Unpin>;
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// A remote file being read. `finish` ends the transfer (FTP reads the
+/// server's reply here); `ok` is false when the copy failed or was cancelled.
+pub trait ReadStream: AsyncRead + Send + Unpin {
+    fn finish(self: Box<Self>, _ok: bool) -> BoxFuture<'static, Result<(), FileError>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// A remote file being written. `finish` flushes and closes it.
+pub trait WriteStream: AsyncWrite + Send + Unpin {
+    fn finish(self: Box<Self>, ok: bool) -> BoxFuture<'static, Result<(), FileError>>;
+}
+
+pub type Reader = Box<dyn ReadStream>;
+pub type Writer = Box<dyn WriteStream>;
+
+/// `finish` for writers that only need shutting down.
+pub fn shutdown_writer<W: AsyncWrite + Send + Unpin + 'static>(
+    mut w: Box<W>,
+    ok: bool,
+) -> BoxFuture<'static, Result<(), FileError>> {
+    Box::pin(async move {
+        let r = w.shutdown().await;
+        if ok {
+            r.map_err(|e| FileError::Io(e.to_string()))
+        } else {
+            Ok(())
+        }
+    })
+}
 
 #[async_trait]
 pub trait FileProvider: Send + Sync {
@@ -77,9 +111,9 @@ pub trait FileProvider: Send + Sync {
     async fn stat(&self, path: &str) -> Result<Entry, FileError>;
     /// Reads a file from `offset`.
     async fn open_read(&self, path: &str, offset: u64) -> Result<Reader, FileError>;
-    /// Writes a file. With `append`, keeps what is there (resume); otherwise
-    /// creates or truncates.
-    async fn open_write(&self, path: &str, append: bool) -> Result<Writer, FileError>;
+    /// Writes a file of `size` bytes (SCP needs it up front). With `append`,
+    /// keeps what is there (resume); otherwise creates or truncates.
+    async fn open_write(&self, path: &str, append: bool, size: u64) -> Result<Writer, FileError>;
     async fn mkdir(&self, path: &str) -> Result<(), FileError>;
     async fn rename(&self, from: &str, to: &str) -> Result<(), FileError>;
     /// Removes a file, or an empty folder.

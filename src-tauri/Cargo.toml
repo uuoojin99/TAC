@@ -34,6 +34,9 @@ base64 = "0.23"
 getrandom = "0.4"
 serialport = { version = "4.10", default-features = false }
 russh-sftp = "4"
+suppaftp = { version = "13", default-features = false, features = ["deprecated", "tokio-rustls-ring"] }
+rustls-platform-verifier = "0.7"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [lints.rust]
 unsafe_code = "deny"

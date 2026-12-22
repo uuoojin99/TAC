@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeekExt, AsyncWrite, AsyncWriteExt};
 
 use super::{FileError, FileProvider};
 
@@ -34,39 +34,36 @@ fn local(e: std::io::Error) -> TransferError {
     TransferError::Local(e.to_string())
 }
 
+fn remote_err(e: std::io::Error) -> TransferError {
+    TransferError::File(FileError::Io(e.to_string()))
+}
+
 /// Copies `reader` to `writer` until EOF, reporting progress. `done` starts
-/// at the resume offset.
-async fn pump<R, W>(
-    mut reader: R,
-    mut writer: W,
+/// at the resume offset. Read and write errors are labelled by `read_err`
+/// and `write_err` (local disk or remote).
+#[allow(clippy::too_many_arguments)] // all plain inputs of one copy loop
+async fn pump(
+    reader: &mut (dyn AsyncRead + Send + Unpin),
+    writer: &mut (dyn AsyncWrite + Send + Unpin),
+    read_err: fn(std::io::Error) -> TransferError,
+    write_err: fn(std::io::Error) -> TransferError,
     mut done: u64,
     total: u64,
     cancel: &AtomicBool,
     progress: &(dyn Fn(Progress) + Send + Sync),
-) -> Result<u64, TransferError>
-where
-    R: tokio::io::AsyncRead + Unpin,
-    W: tokio::io::AsyncWrite + Unpin,
-{
+) -> Result<u64, TransferError> {
     let mut buf = vec![0u8; CHUNK];
     let mut last = Instant::now();
     progress(Progress { done, total });
     loop {
         if cancel.load(Ordering::Relaxed) {
-            let _ = writer.flush().await;
             return Err(TransferError::Cancelled);
         }
-        let n = reader
-            .read(&mut buf)
-            .await
-            .map_err(|e| FileError::Io(e.to_string()))?;
+        let n = reader.read(&mut buf).await.map_err(read_err)?;
         if n == 0 {
             break;
         }
-        writer
-            .write_all(&buf[..n])
-            .await
-            .map_err(|e| TransferError::Local(e.to_string()))?;
+        writer.write_all(&buf[..n]).await.map_err(write_err)?;
         done += n as u64;
         if last.elapsed() >= PROGRESS_EVERY {
             last = Instant::now();
@@ -76,8 +73,7 @@ where
             });
         }
     }
-    writer.flush().await.map_err(local)?;
-    writer.shutdown().await.map_err(local)?;
+    writer.flush().await.map_err(write_err)?;
     progress(Progress {
         done,
         total: total.max(done),
@@ -96,7 +92,7 @@ pub async fn download(
     progress: &(dyn Fn(Progress) + Send + Sync),
 ) -> Result<u64, TransferError> {
     let total = provider.stat(remote).await?.size;
-    let offset = if resume {
+    let offset = if resume && provider.capabilities().resume {
         tokio::fs::metadata(local_path)
             .await
             .map(|m| m.len())
@@ -105,7 +101,6 @@ pub async fn download(
     } else {
         0
     };
-    let reader = provider.open_read(remote, offset).await?;
     let mut file = tokio::fs::OpenOptions::new()
         .create(true)
         .write(true)
@@ -114,12 +109,28 @@ pub async fn download(
         .await
         .map_err(local)?;
     if offset > 0 {
+        file.set_len(offset).await.map_err(local)?;
         file.seek(std::io::SeekFrom::Start(offset))
             .await
             .map_err(local)?;
-        file.set_len(offset).await.map_err(local)?;
     }
-    pump(reader, file, offset, total, cancel, progress).await
+    let mut reader = provider.open_read(remote, offset).await?;
+    let copied = pump(
+        &mut reader,
+        &mut file,
+        remote_err,
+        local,
+        offset,
+        total,
+        cancel,
+        progress,
+    )
+    .await;
+    let finished = reader.finish(copied.is_ok()).await;
+    let done = copied?;
+    finished?;
+    file.shutdown().await.map_err(local)?;
+    Ok(done)
 }
 
 /// Uploads `local_path` to `remote`. With `resume`, appends after the bytes
@@ -133,7 +144,7 @@ pub async fn upload(
     progress: &(dyn Fn(Progress) + Send + Sync),
 ) -> Result<u64, TransferError> {
     let total = tokio::fs::metadata(local_path).await.map_err(local)?.len();
-    let offset = if resume {
+    let offset = if resume && provider.capabilities().resume {
         provider
             .stat(remote)
             .await
@@ -149,15 +160,22 @@ pub async fn upload(
             .await
             .map_err(local)?;
     }
-    let writer = provider.open_write(remote, offset > 0).await?;
-    // Reading the local file is the "reader" here; errors on it are local.
-    pump(file, writer, offset, total, cancel, progress)
-        .await
-        .map_err(|e| match e {
-            // pump labels write errors as local; for uploads the writer is remote.
-            TransferError::Local(d) => TransferError::File(FileError::Io(d)),
-            other => other,
-        })
+    let mut writer = provider.open_write(remote, offset > 0, total).await?;
+    let copied = pump(
+        &mut file,
+        &mut writer,
+        local,
+        remote_err,
+        offset,
+        total,
+        cancel,
+        progress,
+    )
+    .await;
+    let finished = writer.finish(copied.is_ok()).await;
+    let done = copied?;
+    finished?;
+    Ok(done)
 }
 
 #[cfg(test)]
@@ -171,6 +189,17 @@ pub(crate) mod tests {
     #[derive(Default)]
     pub struct MemoryProvider {
         pub files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    }
+
+    impl crate::files::ReadStream for std::io::Cursor<Vec<u8>> {}
+
+    impl crate::files::WriteStream for MemWriter {
+        fn finish(
+            self: Box<Self>,
+            ok: bool,
+        ) -> crate::files::BoxFuture<'static, Result<(), FileError>> {
+            crate::files::shutdown_writer(self, ok)
+        }
     }
 
     struct MemWriter {
@@ -248,7 +277,12 @@ pub(crate) mod tests {
                 data[offset as usize..].to_vec(),
             )))
         }
-        async fn open_write(&self, path: &str, append: bool) -> Result<Writer, FileError> {
+        async fn open_write(
+            &self,
+            path: &str,
+            append: bool,
+            _size: u64,
+        ) -> Result<Writer, FileError> {
             if !append {
                 self.files.lock().unwrap().insert(path.into(), Vec::new());
             }

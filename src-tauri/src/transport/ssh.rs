@@ -261,10 +261,87 @@ impl SshConnection {
         &self,
         name: &str,
     ) -> Result<russh::ChannelStream<client::Msg>, SshError> {
-        let channel = self.handle.channel_open_session().await?;
+        let mut channel = self.handle.channel_open_session().await?;
         channel.request_subsystem(true, name).await?;
+        wait_accepted(&mut channel).await?;
         Ok(channel.into_stream())
     }
+
+    /// Runs a command and returns its stdin/stdout as a byte stream (SCP).
+    pub async fn exec_stream(
+        &self,
+        command: &str,
+    ) -> Result<russh::ChannelStream<client::Msg>, SshError> {
+        let mut channel = self.handle.channel_open_session().await?;
+        channel.exec(true, command).await?;
+        wait_accepted(&mut channel).await?;
+        Ok(channel.into_stream())
+    }
+
+    /// Runs a command to the end and collects its output, up to `limit`
+    /// bytes of stdout.
+    pub async fn run(&self, command: &str, limit: usize) -> Result<CommandOutput, SshError> {
+        let mut channel = self.handle.channel_open_session().await?;
+        channel.exec(true, command).await?;
+        let mut out = CommandOutput::default();
+        let collect = async {
+            while let Some(msg) = channel.wait().await {
+                match msg {
+                    ChannelMsg::Failure => {
+                        return Err(SshError::Protocol("command rejected".into()));
+                    }
+                    ChannelMsg::Data { data } => {
+                        if out.stdout.len() + data.len() > limit {
+                            return Err(SshError::Protocol("output too large".into()));
+                        }
+                        out.stdout.extend_from_slice(&data);
+                    }
+                    ChannelMsg::ExtendedData { data, .. } => {
+                        if out.stderr.len() < 4096 {
+                            out.stderr.extend_from_slice(&data);
+                        }
+                    }
+                    ChannelMsg::ExitStatus { exit_status } => out.status = Some(exit_status),
+                    ChannelMsg::Close => break,
+                    _ => {}
+                }
+            }
+            Ok(())
+        };
+        tokio::time::timeout(COMMAND_TIMEOUT, collect)
+            .await
+            .map_err(|_| SshError::Timeout)??;
+        let _ = channel.close().await;
+        Ok(out)
+    }
+}
+
+/// How long a file command (`ls`, `mv` ...) may run.
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Default)]
+pub struct CommandOutput {
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub status: Option<u32>,
+}
+
+/// Waits for the server to accept an exec or subsystem request.
+async fn wait_accepted(channel: &mut russh::Channel<client::Msg>) -> Result<(), SshError> {
+    let wait = async {
+        loop {
+            match channel.wait().await {
+                Some(ChannelMsg::Success) => return Ok(()),
+                Some(ChannelMsg::Failure) | None => {
+                    return Err(SshError::Protocol("request rejected".into()))
+                }
+                Some(_) => {}
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(15), wait)
+        .await
+        .map_err(|_| SshError::Timeout)?
 }
 
 /// Connects, authenticates and starts an interactive shell.

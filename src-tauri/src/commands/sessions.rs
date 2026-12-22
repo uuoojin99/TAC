@@ -75,7 +75,7 @@ fn secret_kind(target: &Target) -> Option<SecretKind> {
             auth: AuthInput::Key { .. },
             ..
         } => Some(SecretKind::Passphrase),
-        Target::Ssh { .. } => Some(SecretKind::Password),
+        Target::Ssh { .. } | Target::Ftp { .. } => Some(SecretKind::Password),
         Target::Local { .. } | Target::Telnet { .. } | Target::Serial { .. } => None,
     }
 }

@@ -23,7 +23,7 @@ impl From<TelnetError> for AppError {
 
 /// Records where we went: "last used" for a saved session, otherwise the
 /// recent list. Failing to record it is harmless.
-fn remember(store: &SharedStore, session_id: Option<&str>, target: Target) {
+pub(crate) fn remember(store: &SharedStore, session_id: Option<&str>, target: Target) {
     let _ = match session_id {
         Some(id) => store.touch(id),
         None => store.add_recent(&target),

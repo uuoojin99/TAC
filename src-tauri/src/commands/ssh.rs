@@ -68,7 +68,7 @@ pub struct PromptRequest {
     prompt: SshPrompt,
 }
 
-struct ChannelPrompter {
+pub(crate) struct ChannelPrompter {
     channel: Channel<PromptRequest>,
     pending: Arc<Pending>,
     next: Arc<AtomicU32>,
@@ -130,7 +130,7 @@ impl Prompter for SavedSecretPrompter {
 }
 
 impl PromptBroker {
-    fn prompter(&self, channel: Channel<PromptRequest>) -> ChannelPrompter {
+    pub(crate) fn prompter(&self, channel: Channel<PromptRequest>) -> ChannelPrompter {
         // Ids only need to be unique while pending; share one counter.
         let start = self.next.fetch_add(1 << 16, Ordering::Relaxed);
         ChannelPrompter {

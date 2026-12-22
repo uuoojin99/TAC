@@ -52,6 +52,7 @@ pub fn run() {
             ssh::ssh_prompt_answer,
             ssh::ssh_prompt_cancel,
             commands::files::files_open_sftp,
+            commands::files::files_open_ftp,
             commands::files::files_close,
             commands::files::files_list,
             commands::files::files_mkdir,

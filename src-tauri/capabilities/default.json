@@ -17,6 +17,7 @@
     "allow-ssh-prompt-answer",
     "allow-ssh-prompt-cancel",
     "allow-files-open-sftp",
+    "allow-files-open-ftp",
     "allow-files-close",
     "allow-files-list",
     "allow-files-mkdir",
