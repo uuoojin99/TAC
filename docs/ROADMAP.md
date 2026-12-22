@@ -82,11 +82,11 @@
 
 ## 8. 전송 대기열, SCP, FTP/FTPS
 
-- [ ] 전송 대기열 (동시 전송 제한, 일시정지·취소·재시도, 이어받기, 덮어쓰기 정책)
-- [ ] SCP `FileProvider` (SSH 연결 재사용)
-- [ ] FTP·FTPS `FileProvider` (명시적·암시적 TLS, 패시브 모드)
-- [ ] test-env/ FTP·FTPS 서버
-- [ ] **완료 조건:** 네 파일 프로토콜이 같은 패널 UI로 동작. 대용량 전송 취소·재시도에 문제가 없다.
+- [x] 전송 대기열 (동시 전송 제한, 일시정지·취소·재시도, 이어받기, 덮어쓰기 정책)
+- [x] SCP `FileProvider` (SSH 연결 재사용, SFTP가 없으면 자동 사용)
+- [x] FTP·FTPS `FileProvider` (명시적·암시적 TLS, 패시브 모드, Windows 인증서 저장소로 검증)
+- [x] test-env/ FTP·FTPS 서버 (SSH, SFTP 없는 SSH 포함. VM에서 실행)
+- [ ] **완료 조건:** 네 파일 프로토콜이 같은 패널 UI로 동작. 대용량 전송 취소·재시도에 문제가 없다. — test-env로 사용자 확인 남음
 
 ## 9. 편의 기능
 

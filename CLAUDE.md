@@ -27,7 +27,7 @@ Tauri 2 · Rust + tokio · React + TypeScript + Vite · xterm.js(fit, search, we
 ```
 src-tauri/src/
   transport/   터미널 프로토콜. mod.rs(trait), local.rs(ConPTY), shells.rs(셸 감지), ssh.rs(russh), telnet.rs, serial.rs
-  files/       파일 프로토콜. mod.rs(FileProvider trait·경로 도우미), sftp.rs(russh-sftp), transfer.rs(진행률·취소·이어받기)
+  files/       파일 프로토콜. mod.rs(FileProvider trait·경로 도우미), sftp.rs(russh-sftp), scp.rs, ftp.rs(suppaftp), transfer.rs(진행률·취소·이어받기)
   vault/       암호화 저장소. mod.rs(Vault), crypto.rs(Argon2id·XChaCha20), keystore.rs(자격 증명 관리자), backup.rs
   session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs), 저장 세션(store.rs), 가져오기(import.rs)
   commands/    Tauri command. 입력 검증은 여기서
@@ -38,7 +38,7 @@ src/
   features/    terminal, workspace(탭·분할), keybindings, settings, ssh, sessions(사이드바·편집), vault, updates, line(Telnet·시리얼), files(파일 패널) (snippets는 이후 단계)
   i18n/        i18n 초기화와 locales/{ko,en}.json
   lib/
-test-env/      테스트 서버 (3단계부터)
+test-env/      테스트 서버 docker compose (SSH, SFTP 없는 SSH, FTP, FTPS 명시적·암시적). VM에서 실행
 docs/
 ```
 
@@ -80,6 +80,10 @@ docs/
 - 파일 세션은 `files_open_sftp(sessionId)` → 파일 세션 ID로 list·mkdir·rename·chmod·delete·download·upload. 원격 경로는 `/`, 이름에 `/`·`..` 불가. 폴더 삭제는 재귀(링크는 따라가지 않음, 최대 1만 개).
 - 다운로드는 원격 이름을 윈도우 파일 이름으로 바꾼다(예약 문자·장치 이름). 대상이 있으면 `file_exists` → 화면이 건너뛰기·이어받기·덮어쓰기를 묻는다. 진행률은 Channel, 취소는 `files_cancel(transferId)`.
 - 현재 경로: xterm `registerOscHandler(7)`로 `file://host/path`를 받아 `files/bridge.ts`에 칸별로 둔다. "따라가기 설정"은 bash `PROMPT_COMMAND`를 이번 세션에만 켜거나 `~/.bashrc`에 표시(`tac-osc7`)와 함께 한 번만 추가한다. zsh는 안내 문구.
+- SFTP 서브시스템이 없으면 SCP로 바꾼다(`scp -f`/`scp -t`, 목록·명령은 `stat -c` 같은 POSIX 셸 명령, 인자는 작은따옴표로 감쌈). SCP는 이어받기 없음(`capabilities.resume=false`).
+- FTP·FTPS는 파일 전용 탭(`FtpView`)으로 연다. 비밀번호는 저장된 세션 비밀 또는 SSH와 같은 `on_prompt` 질문으로 받아 Rust에만 둔다(전송마다 새 연결을 열 때 다시 씀). 평문 FTP는 연결마다 경고. FTPS 인증서는 `rustls-platform-verifier`(Windows 인증서 저장소)로 항상 검증하고 끄는 설정은 없다. TLS는 ring.
+- 전송은 `ReadStream`/`WriteStream`의 `finish`로 끝낸다(FTP는 서버 응답 확인, SCP는 확인 바이트).
+- 전송 대기열(`files/queue.ts`)은 창 전체에 하나. 동시 전송 수(1–5, 기본 2)와 같은 이름 정책(묻기·덮어쓰기·이어받기·건너뛰기)은 설정 `tac.files.queue`. 일시정지는 취소 후 이어받기로 다시 시작한다. 이어받기는 대기열이 직접 옮긴 바이트가 있을 때만 쓴다(다른 파일에 덧붙이지 않도록).
 - 탐색기에서 끌어다 놓기는 Tauri `onDragDropEvent`로 받는다. 이 때문에 웹뷰 HTML 끌어다 놓기가 꺼지므로 탭 순서 바꾸기는 포인터 이벤트로 한다.
 
 ## 탭·분할·단축키
