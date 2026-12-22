@@ -316,6 +316,65 @@ mod tests {
         producer.await.unwrap();
     }
 
+    /// Bulk output in many sessions at once, with a view that acknowledges
+    /// as it draws: everything arrives, in big batches, in reasonable time.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn bulk_output_in_many_sessions() {
+        const SESSIONS: usize = 25;
+        const PER_SESSION: usize = 8 * 1024 * 1024;
+        const CHUNK: usize = 16 * 1024;
+        let manager = Arc::new(SessionManager::default());
+        let started = std::time::Instant::now();
+        let mut work = Vec::new();
+        for _ in 0..SESSIONS {
+            let (tx, h) = handle();
+            let sink = MemSink::default();
+            let id = manager.attach(h, sink.clone()).unwrap();
+            let producer = tokio::spawn(async move {
+                for _ in 0..PER_SESSION / CHUNK {
+                    if tx
+                        .send(TransportEvent::Data(vec![b'x'; CHUNK]))
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+            });
+            // The "view": acknowledges what it got, like terminal_ack.
+            let m = manager.clone();
+            let viewer = tokio::spawn(async move {
+                let mut acked = 0;
+                while acked < PER_SESSION {
+                    let got = sink.total_bytes();
+                    if got > acked {
+                        let _ = m.ack(id, got - acked);
+                        acked = got;
+                    }
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+                sink.0.lock().unwrap().0.len()
+            });
+            work.push((producer, viewer));
+        }
+        let mut batches = 0;
+        for (producer, viewer) in work {
+            producer.await.unwrap();
+            batches += tokio::time::timeout(Duration::from_secs(60), viewer)
+                .await
+                .expect("output stalled")
+                .unwrap();
+        }
+        let secs = started.elapsed().as_secs_f64();
+        let mib = (SESSIONS * PER_SESSION) as f64 / (1024.0 * 1024.0);
+        println!(
+            "{mib:.0} MiB in {secs:.2}s ({:.0} MiB/s), {batches} batches",
+            mib / secs
+        );
+        // Batching keeps the number of messages to the view low.
+        assert!(batches < SESSIONS * PER_SESSION / CHUNK);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn remove_unknown_session_fails() {
         let manager = SessionManager::default();

@@ -89,7 +89,7 @@ body {
 }
 
 .settings {
-  width: 360px;
+  width: 420px;
   padding: 16px;
   overflow-y: auto;
   background: var(--panel);
@@ -135,4 +135,27 @@ body {
   margin: 0 0 8px;
   font-size: 12px;
   opacity: 0.8;
+}
+
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.settings-tabs button {
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: inherit;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.settings-tabs button[aria-selected="true"] {
+  color: #fff;
+  background: #0284c7;
+  border-color: #0284c7;
 }

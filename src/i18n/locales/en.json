@@ -55,6 +55,15 @@
       },
       "reset": "Reset to defaults",
       "defaultShell": "Default shell"
+    },
+    "sections": {
+      "general": "General",
+      "terminal": "Terminal",
+      "shortcuts": "Shortcuts",
+      "security": "Security",
+      "files": "Transfers",
+      "backup": "Backup and import",
+      "diag": "Diagnostics"
     }
   },
   "errors": {

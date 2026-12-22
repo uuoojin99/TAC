@@ -33,6 +33,7 @@ describe("App", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "Integrated remote terminal",
     );
+    await userEvent.click(screen.getByRole("tab", { name: "Terminal" }));
     expect(screen.getByRole("heading", { name: "Terminal" })).toBeInTheDocument();
     expect(i18n.language).toBe("en");
     expect(localStorage.getItem("tac.language")).toBe("en");

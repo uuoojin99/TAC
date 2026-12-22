@@ -55,6 +55,15 @@
       },
       "reset": "기본값으로",
       "defaultShell": "기본 셸"
+    },
+    "sections": {
+      "general": "일반",
+      "terminal": "터미널",
+      "shortcuts": "단축키",
+      "security": "보안",
+      "files": "파일 전송",
+      "backup": "백업·가져오기",
+      "diag": "진단"
     }
   },
   "errors": {

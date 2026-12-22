@@ -18,6 +18,17 @@ import "./App.css";
 
 const DEFAULT_SHELL_KEY = "tac.terminal.defaultShell";
 
+const SECTIONS = [
+  "general",
+  "terminal",
+  "shortcuts",
+  "security",
+  "files",
+  "backup",
+  "diag",
+] as const;
+type Section = (typeof SECTIONS)[number];
+
 type Shells =
   | { state: "loading" }
   | { state: "ready"; list: ShellInfo[]; windowsBuild: number | null }
@@ -37,6 +48,7 @@ export function App() {
   const [shells, setShells] = useState<Shells>({ state: "loading" });
   const [defaultShell, setDefaultShell] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [section, setSection] = useState<Section>("general");
 
   useEffect(() => {
     document.title = t("app.title");
@@ -120,41 +132,88 @@ export function App() {
         {settingsOpen && (
           <aside className="settings" aria-labelledby="settings-title">
             <h2 id="settings-title">{t("settings.title")}</h2>
-            <LanguageSelect />
-            <h3>{t("settings.terminal.title")}</h3>
-            {shells.state === "ready" && shells.list.length > 0 && (
-              <div className="field">
-                <label htmlFor={defaultShellSelectId}>{t("settings.terminal.defaultShell")}</label>
-                <select
-                  id={defaultShellSelectId}
-                  value={defaultShell ?? ""}
-                  onChange={(e) => chooseDefaultShell(e.target.value)}
+            <div className="settings-tabs" role="tablist" aria-label={t("settings.title")}>
+              {SECTIONS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  id={`settings-tab-${id}`}
+                  aria-selected={section === id}
+                  aria-controls="settings-section"
+                  onClick={() => setSection(id)}
                 >
-                  {shells.list.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {shellLabel(s)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <TerminalSettingsForm />
-            <h3>{t("keybindings.title")}</h3>
-            <KeybindingSettings />
-            <h3>{t("vault.title")}</h3>
-            <VaultSettings />
-            <h3>{t("keys.title")}</h3>
-            <KeyManager />
-            <h3>{t("history.settingsTitle")}</h3>
-            <HistorySettings />
-            <h3>{t("files.queueTitle")}</h3>
-            <QueueSettings />
-            <h3>{t("backup.title")}</h3>
-            <BackupSettings />
-            <h3>{t("updates.title")}</h3>
-            <UpdateSettings />
-            <h3>{t("diag.title")}</h3>
-            <DiagSettings />
+                  {t(`settings.sections.${id}`)}
+                </button>
+              ))}
+            </div>
+            <div id="settings-section" role="tabpanel" aria-labelledby={`settings-tab-${section}`}>
+              {section === "general" && (
+                <>
+                  <LanguageSelect />
+                  <h3>{t("updates.title")}</h3>
+                  <UpdateSettings />
+                </>
+              )}
+              {section === "terminal" && (
+                <>
+                  <h3>{t("settings.terminal.title")}</h3>
+                  {shells.state === "ready" && shells.list.length > 0 && (
+                    <div className="field">
+                      <label htmlFor={defaultShellSelectId}>
+                        {t("settings.terminal.defaultShell")}
+                      </label>
+                      <select
+                        id={defaultShellSelectId}
+                        value={defaultShell ?? ""}
+                        onChange={(e) => chooseDefaultShell(e.target.value)}
+                      >
+                        {shells.list.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {shellLabel(s)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <TerminalSettingsForm />
+                  <h3>{t("history.settingsTitle")}</h3>
+                  <HistorySettings />
+                </>
+              )}
+              {section === "shortcuts" && (
+                <>
+                  <h3>{t("keybindings.title")}</h3>
+                  <KeybindingSettings />
+                </>
+              )}
+              {section === "security" && (
+                <>
+                  <h3>{t("vault.title")}</h3>
+                  <VaultSettings />
+                  <h3>{t("keys.title")}</h3>
+                  <KeyManager />
+                </>
+              )}
+              {section === "files" && (
+                <>
+                  <h3>{t("files.queueTitle")}</h3>
+                  <QueueSettings />
+                </>
+              )}
+              {section === "backup" && (
+                <>
+                  <h3>{t("backup.title")}</h3>
+                  <BackupSettings />
+                </>
+              )}
+              {section === "diag" && (
+                <>
+                  <h3>{t("diag.title")}</h3>
+                  <DiagSettings />
+                </>
+              )}
+            </div>
           </aside>
         )}
       </div>

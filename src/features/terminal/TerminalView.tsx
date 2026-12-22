@@ -152,13 +152,6 @@ export function TerminalView({
     term.loadAddon(new Unicode11Addon());
     term.unicode.activeVersion = "11"; // Korean and other wide characters
     term.open(host);
-    try {
-      const webgl = new WebglAddon();
-      webgl.onContextLoss(() => webgl.dispose());
-      term.loadAddon(webgl);
-    } catch {
-      // No WebGL: xterm keeps its DOM renderer.
-    }
     fit.fit();
     termRef.current = term;
     fitRef.current = fit;
@@ -419,6 +412,29 @@ export function TerminalView({
     // `t` only formats an error message; a language change must not restart the shell.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetKey, windowsBuild, generation, copySelection, pasteClipboard, paneId]);
+
+  // WebGL only while the pane is on screen: the web view allows about 16
+  // WebGL contexts, so with many tabs the hidden ones use the DOM renderer.
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term || !visible) return;
+    let webgl: WebglAddon | null = null;
+    try {
+      const addon = new WebglAddon();
+      addon.onContextLoss(() => {
+        addon.dispose();
+        if (webgl === addon) webgl = null;
+      });
+      term.loadAddon(addon);
+      webgl = addon;
+    } catch {
+      // No WebGL: xterm keeps its DOM renderer.
+    }
+    return () => {
+      // The terminal itself may already be gone (restart, close).
+      if (webgl && termRef.current === term) webgl.dispose();
+    };
+  }, [visible, generation, targetKey]);
 
   // Take keyboard focus when this pane becomes the active one.
   useEffect(() => {
