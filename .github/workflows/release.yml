@@ -41,14 +41,25 @@ jobs:
       - name: Rust tests
         working-directory: src-tauri
         run: cargo test --locked
+      - name: Release notes
+        id: notes
+        shell: bash
+        run: |
+          # docs/releases/<tag>.md becomes the release text when it exists.
+          file="docs/releases/${GITHUB_REF_NAME}.md"
+          {
+            echo "body<<TAC_NOTES_END"
+            if [ -f "$file" ]; then cat "$file"; echo; fi
+            echo "Test build. See the README for how to install it and what to expect from Windows SmartScreen."
+            echo "테스트 빌드입니다. 설치 방법과 SmartScreen 경고 대처는 README를 확인하세요."
+            echo "TAC_NOTES_END"
+          } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: TAC ${{ github.ref_name }}
-          releaseBody: |
-            Test build. See the README for how to install it and what to expect from Windows SmartScreen.
-            테스트 빌드입니다. 설치 방법과 SmartScreen 경고 대처는 README를 확인하세요.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: true

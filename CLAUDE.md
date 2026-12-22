@@ -135,6 +135,7 @@ docs/
 
 - 버전은 5개 파일에 있다. `npm run version:set x.y.z`로 바꾸고 `npm run version:check`(CI)로 검사한다.
 - `v*` 태그 push → `release.yml`이 태그·버전 일치 확인 → 테스트 → `tauri-apps/tauri-action`으로 NSIS·MSI를 pre-release에 올린다. 태그 push는 사용자 승인 후에만.
+- 릴리스 본문은 `docs/releases/<태그>.md`(있으면) + 고정 안내 문구. README는 사용자용 소개(캡처는 `docs/images/`), 개발 안내는 `docs/DEVELOPMENT.md`.
 - 새 버전 확인은 웹뷰에서 공개 API(`api.github.com/repos/uuoojin99/TAC/releases`)를 부른다. CSP `connect-src`는 이 호스트만 연다. 알림만 하고 설치는 하지 않는다. 릴리스 페이지는 opener 플러그인으로 열고, capability 범위는 `https://github.com/uuoojin99/TAC/releases/*`뿐이다.
 - 자동 확인은 앱 시작 때 하루 한 번, 설정에서 끌 수 있다(`tac.updates`, 5단계 전까지 localStorage).
 
