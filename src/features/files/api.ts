@@ -1,4 +1,28 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { PromptRequest } from "../ssh/api";
+
+export type FtpSecurity = "none" | "explicit" | "implicit";
+
+/** An FTP or FTPS server. The password never comes here: Rust asks for it. */
+export interface FtpTarget {
+  host: string;
+  port: number;
+  user: string;
+  security: FtpSecurity;
+  active: boolean;
+}
+
+export const FTP_DEFAULT_PORT: Record<FtpSecurity, number> = {
+  none: 21,
+  explicit: 21,
+  implicit: 990,
+};
+
+export function ftpLabel(t: FtpTarget): string {
+  const scheme = t.security === "none" ? "ftp" : "ftps";
+  const port = t.port === FTP_DEFAULT_PORT[t.security] ? "" : `:${t.port}`;
+  return `${scheme}://${t.user}@${t.host}${port}`;
+}
 
 export type EntryKind = "file" | "dir" | "link" | "other";
 
@@ -22,6 +46,7 @@ export interface Capabilities {
 
 export interface Opened {
   id: number;
+  protocol: string;
   home: string;
   capabilities: Capabilities;
 }
@@ -36,6 +61,21 @@ export const newTransferId = () => ++nextTransfer;
 
 export const filesApi = {
   openSftp: (sessionId: number) => invoke<Opened>("files_open_sftp", { sessionId }),
+  openFtp: (
+    target: FtpTarget & { sessionId?: string },
+    onPrompt: (request: PromptRequest) => void,
+  ) =>
+    invoke<Opened>("files_open_ftp", {
+      sessionId: target.sessionId ?? null,
+      target: {
+        host: target.host,
+        port: target.port,
+        user: target.user,
+        security: target.security,
+        active: target.active,
+      },
+      onPrompt: new Channel<PromptRequest>(onPrompt),
+    }),
   close: (id: number) => invoke<void>("files_close", { id }),
   list: (id: number, path: string) => invoke<Entry[]>("files_list", { id, path }),
   mkdir: (id: number, dir: string, name: string) => invoke<void>("files_mkdir", { id, dir, name }),

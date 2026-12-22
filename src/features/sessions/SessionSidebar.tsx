@@ -26,6 +26,7 @@ const KIND_LETTER: Record<SavedTarget["kind"], string> = {
   ssh: "S",
   telnet: "T",
   serial: "C",
+  ftp: "F",
   local: ">",
 };
 
@@ -95,14 +96,26 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onSshDialog }: Prop
   const connect = (s: SavedSession) => onOpen(toSessionTarget(s));
 
   const quickConnect = () => {
-    const telnet = /^telnet:\/\//i.test(quick.trim());
-    const parsed = parseQuick(quick.trim().replace(/^telnet:\/\//i, ""));
+    const scheme = /^(telnet|ftps?):\/\//i.exec(quick.trim())?.[1]?.toLowerCase();
+    const telnet = scheme === "telnet";
+    const parsed = parseQuick(quick.trim().replace(/^(telnet|ftps?):\/\//i, ""));
     if (!parsed) {
       setQuickError(true);
       return;
     }
     setQuickError(false);
     setQuick("");
+    if (scheme === "ftp" || scheme === "ftps") {
+      onOpen({
+        kind: "ftp",
+        host: parsed.host,
+        port: parsed.port === 22 ? 21 : parsed.port,
+        user: parsed.user ?? "anonymous",
+        security: scheme === "ftps" ? "explicit" : "none",
+        active: false,
+      });
+      return;
+    }
     if (telnet) {
       onOpen({ kind: "telnet", host: parsed.host, port: parsed.port === 22 ? 23 : parsed.port });
       return;

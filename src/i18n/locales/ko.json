@@ -89,7 +89,8 @@
     "file_permission": "권한이 없습니다.",
     "file_exists": "같은 이름이 이미 있습니다.",
     "file_unsupported": "이 서버에서 지원하지 않는 작업입니다.",
-    "file_failed": "파일 작업에 실패했습니다."
+    "file_failed": "파일 작업에 실패했습니다.",
+    "tls_failed": "보안 연결(TLS)에 실패했습니다. 서버 인증서를 확인하세요."
   },
   "tabs": {
     "label": "탭",
@@ -355,7 +356,11 @@
       "done": "완료",
       "failed": "실패",
       "cancelled": "취소됨",
-      "running": "진행 중"
+      "running": "전송 중",
+      "queued": "대기",
+      "asking": "확인 필요",
+      "paused": "일시정지",
+      "skipped": "건너뜀"
     },
     "open": "열기",
     "rename": "이름 바꾸기",
@@ -383,6 +388,27 @@
     "followAlways": "~/.bashrc에 추가 (계속 사용)",
     "followZsh": "zsh라면 ~/.zshrc에 아래 줄을 직접 추가하세요.",
     "close": "닫기",
-    "ok": "확인"
+    "ok": "확인",
+    "pause": "일시정지",
+    "continue": "계속",
+    "retry": "다시 시도",
+    "forRest": "남은 {{count}}개에도 똑같이 적용",
+    "ftpPlainTitle": "암호화되지 않은 연결",
+    "ftpPlainMessage": "FTP는 암호화되지 않습니다. {{target}}에 보내는 사용자 이름, 비밀번호, 파일이 그대로 네트워크에 보입니다. 가능하면 FTPS나 SFTP를 쓰세요.",
+    "ftpPlainNote": "FTP는 비밀번호와 파일을 암호화하지 않습니다. 연결할 때마다 경고가 나옵니다.",
+    "security": "보안",
+    "securityExplicit": "FTPS (명시적 TLS, 포트 21)",
+    "securityImplicit": "FTPS (암시적 TLS, 포트 990)",
+    "securityNone": "FTP (암호화 안 함)",
+    "activeMode": "액티브 모드 (패시브 모드가 안 될 때만)",
+    "queueTitle": "파일 전송",
+    "concurrency": "동시 전송 수",
+    "policy": "같은 이름의 파일이 있을 때",
+    "policies": {
+      "ask": "매번 묻기",
+      "overwrite": "덮어쓰기",
+      "resume": "이어서 받기 (가능하면)",
+      "skip": "건너뛰기"
+    }
   }
 }

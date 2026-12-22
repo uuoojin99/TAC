@@ -19,6 +19,8 @@ import { SshConnectDialog } from "../ssh/SshConnectDialog";
 import { serialLabel, telnetLabel } from "../line/api";
 import { SessionSidebar } from "../sessions/SessionSidebar";
 import { FilePanel } from "../files/FilePanel";
+import { FtpView } from "../files/FtpView";
+import { TransferConflict } from "../files/TransferList";
 import { TabBar } from "./TabBar";
 import { useCloseGuard } from "./useCloseGuard";
 import {
@@ -230,6 +232,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
     if (target?.kind === "ssh") return targetLabel(target);
     if (target?.kind === "telnet") return telnetLabel(target);
     if (target?.kind === "serial") return serialLabel(target);
+    if (target?.kind === "ftp") return target.host;
     const shell = target && shellById.get(target.shellId);
     return shell ? shellLabel(shell) : t("tabs.untitled");
   };
@@ -392,17 +395,27 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
                 }}
                 aria-hidden={!visible}
               >
-                <TerminalView
-                  paneId={paneId}
-                  target={state.panes[paneId]!.target}
-                  windowsBuild={windowsBuild}
-                  active={active}
-                  visible={visible}
-                  onFocus={() => dispatch({ type: "focusPane", paneId })}
-                  onRunningChange={(r) => setRunning(paneId, r)}
-                  onCommand={runCommand}
-                  focusRequest={focusRequest}
-                />
+                {(() => {
+                  const target = state.panes[paneId]!.target;
+                  return target.kind === "ftp" ? (
+                    <FtpView
+                      target={target}
+                      onFocus={() => dispatch({ type: "focusPane", paneId })}
+                    />
+                  ) : (
+                    <TerminalView
+                      paneId={paneId}
+                      target={target}
+                      windowsBuild={windowsBuild}
+                      active={active}
+                      visible={visible}
+                      onFocus={() => dispatch({ type: "focusPane", paneId })}
+                      onRunningChange={(r) => setRunning(paneId, r)}
+                      onCommand={runCommand}
+                      focusRequest={focusRequest}
+                    />
+                  );
+                })()}
               </div>
             );
           })}
@@ -423,6 +436,7 @@ export function Workspace({ shells, windowsBuild, defaultShellId, shellLabel, to
         </div>
         {filePanel && <FilePanel paneId={activeTab?.activePane ?? null} />}
       </div>
+      <TransferConflict />
       {sshDialog && (
         <SshConnectDialog
           initial={sshInitial ?? lastSsh}

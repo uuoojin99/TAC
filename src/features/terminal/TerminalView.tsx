@@ -35,7 +35,7 @@ type Status =
 interface Props {
   /** The pane this terminal fills; the file panel finds it by this id. */
   paneId: string;
-  target: SessionTarget;
+  target: Exclude<SessionTarget, { kind: "ftp" }>;
   windowsBuild: number | null;
   /** The focused pane of the visible tab. */
   active: boolean;
@@ -156,11 +156,12 @@ export function TerminalView({
       },
       () => {},
     );
-    const kind = targetRef.current.kind;
+    const current = targetRef.current;
     updatePane(paneId, {
-      kind,
+      kind: current.kind,
       sessionId: null,
       cwd: null,
+      label: current.kind === "ssh" ? targetLabel(current) : undefined,
       send: (text) => input.push(encoder.encode(text)),
     });
     // OSC 7: the shell reports its folder (`file://host/path`).

@@ -89,7 +89,8 @@
     "file_permission": "Permission denied.",
     "file_exists": "Something with that name already exists.",
     "file_unsupported": "This server doesn't support that.",
-    "file_failed": "The file operation failed."
+    "file_failed": "The file operation failed.",
+    "tls_failed": "The secure (TLS) connection failed. Check the server's certificate."
   },
   "tabs": {
     "label": "Tabs",
@@ -355,7 +356,11 @@
       "done": "Done",
       "failed": "Failed",
       "cancelled": "Cancelled",
-      "running": "Running"
+      "running": "Transferring",
+      "queued": "Waiting",
+      "asking": "Needs answer",
+      "paused": "Paused",
+      "skipped": "Skipped"
     },
     "open": "Open",
     "rename": "Rename",
@@ -383,6 +388,27 @@
     "followAlways": "Add to ~/.bashrc (keep it on)",
     "followZsh": "For zsh, add this line to ~/.zshrc yourself.",
     "close": "Close",
-    "ok": "OK"
+    "ok": "OK",
+    "pause": "Pause",
+    "continue": "Continue",
+    "retry": "Retry",
+    "forRest": "Do the same for the other {{count}}",
+    "ftpPlainTitle": "Unencrypted connection",
+    "ftpPlainMessage": "FTP is not encrypted. The user name, password and files you send to {{target}} can be read on the network. Use FTPS or SFTP when you can.",
+    "ftpPlainNote": "FTP doesn't encrypt passwords or files. You'll be warned on every connection.",
+    "security": "Security",
+    "securityExplicit": "FTPS (explicit TLS, port 21)",
+    "securityImplicit": "FTPS (implicit TLS, port 990)",
+    "securityNone": "FTP (not encrypted)",
+    "activeMode": "Active mode (only if passive mode doesn't work)",
+    "queueTitle": "File transfers",
+    "concurrency": "Transfers at once",
+    "policy": "When a file with the same name exists",
+    "policies": {
+      "ask": "Ask every time",
+      "overwrite": "Overwrite",
+      "resume": "Resume (when possible)",
+      "skip": "Skip"
+    }
   }
 }

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { FtpTarget } from "../files/api";
 import { invoke } from "@tauri-apps/api/core";
 import type { SerialSettings, TelnetTarget } from "../line/api";
 import type { SshAuth } from "../ssh/api";
@@ -8,7 +9,8 @@ export type SavedTarget =
   | { kind: "local"; shellId: string }
   | { kind: "ssh"; host: string; port: number; user: string; auth: SshAuth }
   | ({ kind: "telnet" } & TelnetTarget)
-  | ({ kind: "serial" } & SerialSettings);
+  | ({ kind: "serial" } & SerialSettings)
+  | ({ kind: "ftp" } & FtpTarget);
 
 export interface SavedSession {
   id: string;

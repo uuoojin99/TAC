@@ -17,6 +17,7 @@ import {
 } from "./layout";
 import type { SerialSettings, TelnetTarget } from "../line/api";
 import type { SshTarget } from "../ssh/api";
+import type { FtpTarget } from "../files/api";
 
 /**
  * What a pane connects to. Secrets are never part of it. An SSH target from
@@ -26,7 +27,8 @@ export type SessionTarget =
   | { kind: "local"; shellId: string; name?: string }
   | ({ kind: "ssh"; sessionId?: string; name?: string } & SshTarget)
   | ({ kind: "telnet"; sessionId?: string; name?: string } & TelnetTarget)
-  | ({ kind: "serial"; sessionId?: string; name?: string } & SerialSettings);
+  | ({ kind: "serial"; sessionId?: string; name?: string } & SerialSettings)
+  | ({ kind: "ftp"; sessionId?: string; name?: string } & FtpTarget);
 
 export interface PaneInfo {
   target: SessionTarget;

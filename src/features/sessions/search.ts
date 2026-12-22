@@ -1,3 +1,4 @@
+import { ftpLabel } from "../files/api";
 import { serialLabel, telnetLabel } from "../line/api";
 import type { SessionTarget } from "../workspace/model";
 import type { SavedSession, SavedTarget } from "./api";
@@ -6,6 +7,7 @@ export function targetText(t: SavedTarget): string {
   if (t.kind === "local") return t.shellId;
   if (t.kind === "telnet") return telnetLabel(t);
   if (t.kind === "serial") return serialLabel(t);
+  if (t.kind === "ftp") return ftpLabel(t);
   return t.port === 22 ? `${t.user}@${t.host}` : `${t.user}@${t.host}:${t.port}`;
 }
 

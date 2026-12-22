@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { FTP_DEFAULT_PORT, type FtpSecurity } from "../files/api";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { ShellInfo } from "../terminal/api";
@@ -48,22 +49,33 @@ export function SessionEditor({
   const vault = useVault();
   const ssh = draft.target.kind === "ssh" ? draft.target : null;
   const telnet = draft.target.kind === "telnet" ? draft.target : null;
+  const ftp = draft.target.kind === "ftp" ? draft.target : null;
   const [kind, setKind] = useState<SavedTarget["kind"]>(draft.target.kind);
   const [name, setName] = useState(draft.name);
   const [folder, setFolder] = useState(draft.folder);
   const [tags, setTags] = useState(draft.tags.join(", "));
-  const [host, setHost] = useState(ssh?.host ?? telnet?.host ?? "");
-  const [port, setPort] = useState(String(ssh?.port ?? telnet?.port ?? 22));
+  const [host, setHost] = useState(ssh?.host ?? telnet?.host ?? ftp?.host ?? "");
+  const [port, setPort] = useState(String(ssh?.port ?? telnet?.port ?? ftp?.port ?? 22));
+  const [security, setSecurity] = useState<FtpSecurity>(ftp?.security ?? "explicit");
+  const [activeMode, setActiveMode] = useState(ftp?.active ?? false);
   const [serial, setSerial] = useState<SerialSettings>(() =>
     draft.target.kind === "serial" ? { ...DEFAULT_SERIAL, ...draft.target } : DEFAULT_SERIAL,
   );
   const changeKind = (next: SavedTarget["kind"]) => {
     // Follow the protocol's usual port unless the user typed another one.
-    if (next === "telnet" && port === "22") setPort("23");
-    if (next === "ssh" && port === "23") setPort("22");
+    const usual = ["22", "23", "21", "990"];
+    if (usual.includes(port)) {
+      if (next === "telnet") setPort("23");
+      if (next === "ssh") setPort("22");
+      if (next === "ftp") setPort(String(FTP_DEFAULT_PORT[security]));
+    }
     setKind(next);
   };
-  const [user, setUser] = useState(ssh?.user ?? "");
+  const [user, setUser] = useState(ssh?.user ?? ftp?.user ?? "");
+  const changeSecurity = (next: FtpSecurity) => {
+    if (port === String(FTP_DEFAULT_PORT[security])) setPort(String(FTP_DEFAULT_PORT[next]));
+    setSecurity(next);
+  };
   const [auth, setAuth] = useState<AuthKind>(ssh?.auth.kind ?? "password");
   const [keyPath, setKeyPath] = useState(ssh?.auth.kind === "key" ? ssh.auth.path : "");
   const [shellId, setShellId] = useState(
@@ -110,6 +122,21 @@ export function SessionEditor({
         return;
       }
       target = { kind: "telnet", host: host.trim(), port: Number(port) };
+    } else if (kind === "ftp") {
+      const problem = validateTarget(host, port, user, "password", "");
+      if (problem) {
+        setInvalid(problem.field);
+        setError(t(problem.message));
+        return;
+      }
+      target = {
+        kind: "ftp",
+        host: host.trim(),
+        port: Number(port),
+        user,
+        security,
+        active: activeMode,
+      };
     } else if (kind === "serial") {
       const problem = serialProblem(serial);
       if (problem) {
@@ -140,7 +167,7 @@ export function SessionEditor({
           .filter(Boolean),
         target,
       });
-      if (kind === "ssh" && vault?.unlocked) {
+      if ((kind === "ssh" || kind === "ftp") && vault?.unlocked) {
         if (secret) await sessionsApi.setSecret(saved.id, secret);
         else if (clearSecret) await sessionsApi.setSecret(saved.id, "");
       }
@@ -159,7 +186,8 @@ export function SessionEditor({
   };
 
   const bad = (field: string) => (invalid === field ? true : undefined);
-  const secretLabel = auth === "key" ? t("sessions.savePassphrase") : t("sessions.savePassword");
+  const secretLabel =
+    kind === "ssh" && auth === "key" ? t("sessions.savePassphrase") : t("sessions.savePassword");
 
   return (
     <div
@@ -193,14 +221,31 @@ export function SessionEditor({
               <option value="ssh">SSH</option>
               <option value="telnet">Telnet</option>
               <option value="serial">{t("line.serial")}</option>
+              <option value="ftp">FTP / FTPS</option>
               <option value="local">{t("sessions.localShell")}</option>
             </select>
           </label>
         </div>
 
         {kind === "telnet" && <p className="ssh-error">{t("line.plainNote")}</p>}
+        {kind === "ftp" && (
+          <label className="ssh-field">
+            <span>{t("files.security")}</span>
+            <select
+              value={security}
+              onChange={(e) => changeSecurity(e.target.value as FtpSecurity)}
+            >
+              <option value="explicit">{t("files.securityExplicit")}</option>
+              <option value="implicit">{t("files.securityImplicit")}</option>
+              <option value="none">{t("files.securityNone")}</option>
+            </select>
+          </label>
+        )}
+        {kind === "ftp" && security === "none" && (
+          <p className="ssh-error">{t("files.ftpPlainNote")}</p>
+        )}
         {kind === "serial" && <SerialFields value={serial} onChange={setSerial} />}
-        {kind === "ssh" || kind === "telnet" ? (
+        {kind === "ssh" || kind === "telnet" || kind === "ftp" ? (
           <>
             <div className="ssh-row">
               <label className="ssh-field grow">
@@ -223,6 +268,18 @@ export function SessionEditor({
                 />
               </label>
             </div>
+            {kind === "ftp" && (
+              <label className="ssh-field">
+                <span>{t("ssh.user")}</span>
+                <input
+                  value={user}
+                  onChange={(e) => setUser(e.target.value)}
+                  aria-invalid={bad("user")}
+                  placeholder="anonymous"
+                  spellCheck={false}
+                />
+              </label>
+            )}
             {kind === "ssh" && (
               <>
                 <label className="ssh-field">
@@ -305,7 +362,17 @@ export function SessionEditor({
               placeholder={t("sessions.tagsPlaceholder")}
             />
           </label>
-          {kind === "ssh" && auth !== "keyboardInteractive" && (
+          {kind === "ftp" && (
+            <label className="vault-check">
+              <input
+                type="checkbox"
+                checked={activeMode}
+                onChange={(e) => setActiveMode(e.target.checked)}
+              />
+              {t("files.activeMode")}
+            </label>
+          )}
+          {((kind === "ssh" && auth !== "keyboardInteractive") || kind === "ftp") && (
             <div className="ssh-field">
               <span>{secretLabel}</span>
               {vault?.unlocked ? (

@@ -60,6 +60,15 @@ describe("SessionSidebar", () => {
     );
     await userEvent.type(box, "telnet://router.lan{Enter}");
     expect(onOpen).toHaveBeenLastCalledWith({ kind: "telnet", host: "router.lan", port: 23 });
+    await userEvent.type(box, "ftps://me@files.lan{Enter}");
+    expect(onOpen).toHaveBeenLastCalledWith({
+      kind: "ftp",
+      host: "files.lan",
+      port: 21,
+      user: "me",
+      security: "explicit",
+      active: false,
+    });
     await userEvent.type(box, "bad host{Enter}");
     expect(screen.getByText(/does not look right/)).toBeTruthy();
   });

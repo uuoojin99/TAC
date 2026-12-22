@@ -45,7 +45,8 @@ export type ErrorCode =
   | "file_permission"
   | "file_exists"
   | "file_unsupported"
-  | "file_failed";
+  | "file_failed"
+  | "tls_failed";
 
 export interface AppError {
   code: ErrorCode;
