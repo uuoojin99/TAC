@@ -1,0 +1,28 @@
+# Test servers for TAC. Run on a Linux VM (or any Docker host):
+#   cd test-env && ./make-cert.sh <vm-ip-or-name> && docker compose up -d --build
+# Accounts: tester / tester-pass (password), keyuser (key in ssh/keys/).
+# Never expose these servers to the internet.
+services:
+  ssh:
+    build: ./ssh
+    ports: ["2222:22"]
+  ssh-nosftp:
+    # Same server without the SFTP subsystem: the file panel falls back to SCP.
+    build:
+      context: ./ssh
+      args: { SFTP: "no" }
+    ports: ["2223:22"]
+  ftp:
+    build: ./ftp
+    environment: { MODE: plain }
+    ports: ["2121:21", "30000-30009:30000-30009"]
+  ftps:
+    build: ./ftp
+    environment: { MODE: explicit, PASV_MIN: "30010", PASV_MAX: "30019" }
+    volumes: ["./certs:/certs:ro"]
+    ports: ["2122:21", "30010-30019:30010-30019"]
+  ftps-implicit:
+    build: ./ftp
+    environment: { MODE: implicit, PASV_MIN: "30020", PASV_MAX: "30029" }
+    volumes: ["./certs:/certs:ro"]
+    ports: ["2990:990", "30020-30029:30020-30029"]
