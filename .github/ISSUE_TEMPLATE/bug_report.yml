@@ -1,0 +1,70 @@
+name: 버그 신고 / Bug report
+description: 동작이 이상하거나 오류가 나요. / Something doesn't work.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        비밀번호, 개인 키, 토큰, 회사 서버 주소처럼 공개되면 안 되는 내용은 적지 마세요. 이 이슈는 누구나 볼 수 있습니다.
+        Don't include passwords, private keys, tokens or internal server names: issues are public.
+  - type: input
+    id: version
+    attributes:
+      label: TAC 버전 / Version
+      description: 설정 → 일반 → 업데이트에 보입니다. / Settings → General → Updates.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 버전 / Windows version
+      placeholder: "Windows 11 24H2"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 어디에서 / Where
+      options:
+        - SSH
+        - 로컬 셸 / Local shell (PowerShell, cmd, WSL)
+        - Telnet
+        - 시리얼 / Serial
+        - SFTP / SCP
+        - FTP / FTPS
+        - 세션 관리 / Sessions
+        - 탭·분할 / Tabs and splits
+        - 스니펫·히스토리·동시 입력 / Snippets, history, broadcast
+        - 포트 포워딩·점프 호스트·키 / Forwarding, jump hosts, keys
+        - 자격 증명 저장소 / Vault
+        - 설치·업데이트 / Install and updates
+        - 기타 / Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 방법 / Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대한 동작과 실제 동작 / Expected and actual
+    validations:
+      required: true
+  - type: textarea
+    id: server
+    attributes:
+      label: 서버 정보 / Server
+      description: 상관있으면 서버 종류와 버전 (예 OpenSSH 9.6, vsftpd 3.0). / If it matters, server software and version.
+  - type: textarea
+    id: log
+    attributes:
+      label: 진단 로그 / Diagnostic log
+      description: 설정 → 진단 → "진단 로그 내보내기"로 만든 파일을 끌어다 놓으세요. 비밀은 자동으로 가려지지만 한 번 훑어보세요. / Settings → Diagnostics → Export, then drop the file here. Secrets are masked, but please look it over.

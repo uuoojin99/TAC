@@ -1,0 +1,22 @@
+name: 기능 요청 / Feature request
+description: 이런 기능이 있으면 좋겠어요. / Suggest an idea.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 어떤 일을 하려고 하나요 / What are you trying to do
+      description: 지금 어떤 점이 불편한지 적어 주세요. / What is hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 원하는 방식 / What you'd like
+    validations:
+      required: true
+  - type: textarea
+    id: other
+    attributes:
+      label: 다른 프로그램에서는 / In other programs
+      description: 다른 프로그램(예 Xshell, PuTTY)에서 쓰던 방식이 있으면 알려 주세요. / How other tools do it, if you know.

@@ -32,10 +32,11 @@ src-tauri/src/
   session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs), 저장 세션(store.rs), 가져오기(import.rs), 히스토리(history.rs), 스니펫(snippets.rs)
   commands/    Tauri command. 입력 검증은 여기서
   error.rs     프런트로 보내는 오류 (code + detail). 프런트가 code를 번역해서 보여 준다
+  diag.rs      앱 로그(tracing 수집기, 메모리 5000줄 + logs/tac.log 1MiB 교체)와 진단 로그 내보내기(비밀 가림)
 src-tauri/capabilities/  창별 권한. 새 command는 build.rs COMMANDS와 여기 allow-* 둘 다 추가
 src/
   components/  공용 UI
-  features/    terminal, workspace(탭·분할), keybindings, settings, ssh, sessions(사이드바·편집), vault, updates, line(Telnet·시리얼), files(파일 패널), snippets(스니펫·매크로·히스토리)
+  features/    terminal, workspace(탭·분할), keybindings, settings, diag(진단 로그), ssh, sessions(사이드바·편집), vault, updates, line(Telnet·시리얼), files(파일 패널), snippets(스니펫·매크로·히스토리)
   i18n/        i18n 초기화와 locales/{ko,en}.json
   lib/
 test-env/      테스트 서버 docker compose (SSH, SFTP 없는 SSH, FTP, FTPS 명시적·암시적). VM에서 실행
@@ -111,6 +112,14 @@ docs/
 - 단축키는 Ctrl이나 Alt를 포함해야 하고, 기능 키만 단독 허용. 겹치면 설정 화면에서 경고한다.
 - 복사·붙여넣기·검색 기본값은 Ctrl+Shift+C/V/F. 일반 Ctrl+C·Ctrl+V는 항상 셸로 보낸다(^C, ^V). 우클릭은 메뉴.
 - 터미널 설정, 단축키, 기본 셸, 사이드바 상태는 localStorage에 둔다(비밀 아님). 탭 배치는 저장하지 않는다.
+
+## 오류·로그
+
+- 오류 문구는 해결 방법까지 쓴다(`errors.*`). detail에 흔한 시스템 오류(연결 거부, DNS, 포트 사용 중 등)가 있으면 `errorHints.*`를 덧붙인다(`terminal/errors.ts`).
+- 로그는 `tracing`을 직접 만든 수집기(`diag.rs`, 새 의존성 없음)로 받는다. 우리 코드는 info부터, 다른 크레이트는 warn부터(프로토콜 데이터가 섞일 수 있음). 웹뷰의 예기치 않은 오류는 `diag_note`로 남긴다.
+- 진단 로그 내보내기는 `password=`·`token:` 같은 값, 개인 키 블록, 긴 base64, `C:\Users\<이름>`을 가린다. 호스트 이름은 남긴다(화면에 안내).
+- WebGL 렌더러는 보이는 칸에만 붙인다(웹뷰의 WebGL 컨텍스트 한도). 숨은 탭은 DOM 렌더러.
+- 설정 화면은 섹션 탭(일반·터미널·단축키·보안·파일 전송·백업·진단).
 
 ## 릴리스·업데이트 확인
 
