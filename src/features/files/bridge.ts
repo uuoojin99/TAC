@@ -10,6 +10,8 @@ export interface PaneLink {
   kind: SessionTarget["kind"];
   sessionId: number | null;
   cwd: string | null;
+  /** `user@host`, for the panel title. */
+  label?: string;
   send: ((text: string) => void) | null;
 }
 

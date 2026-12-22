@@ -46,6 +46,7 @@ describe("FilePanel", () => {
       if (cmd === "files_open_sftp")
         return Promise.resolve({
           id: 7,
+          protocol: "sftp",
           home: "/home/me",
           capabilities: { rename: true, chmod: true, mkdir: true, delete: true, resume: true },
         });

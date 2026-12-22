@@ -7,6 +7,7 @@ import { describeError } from "./features/terminal/errors";
 import { TerminalSettingsForm } from "./features/terminal/TerminalSettingsForm";
 import { UpdateNotice, UpdateSettings } from "./features/updates/UpdateUI";
 import { BackupSettings } from "./features/sessions/BackupSettings";
+import { QueueSettings } from "./features/files/QueueSettings";
 import { startVault } from "./features/vault/vault";
 import { VaultButton, VaultSettings } from "./features/vault/VaultUI";
 import { Workspace } from "./features/workspace/Workspace";
@@ -139,6 +140,8 @@ export function App() {
             <KeybindingSettings />
             <h3>{t("vault.title")}</h3>
             <VaultSettings />
+            <h3>{t("files.queueTitle")}</h3>
+            <QueueSettings />
             <h3>{t("backup.title")}</h3>
             <BackupSettings />
             <h3>{t("updates.title")}</h3>
