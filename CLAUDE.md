@@ -27,7 +27,7 @@ Tauri 2 · Rust + tokio · React + TypeScript + Vite · xterm.js(fit, search, we
 ```
 src-tauri/src/
   transport/   터미널 프로토콜. mod.rs(trait), local.rs(ConPTY), shells.rs(셸 감지), ssh.rs(russh), telnet.rs, serial.rs
-  files/       파일 프로토콜 (7단계)
+  files/       파일 프로토콜. mod.rs(FileProvider trait·경로 도우미), sftp.rs(russh-sftp), transfer.rs(진행률·취소·이어받기)
   vault/       암호화 저장소. mod.rs(Vault), crypto.rs(Argon2id·XChaCha20), keystore.rs(자격 증명 관리자), backup.rs
   session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs), 저장 세션(store.rs), 가져오기(import.rs)
   commands/    Tauri command. 입력 검증은 여기서
@@ -35,7 +35,7 @@ src-tauri/src/
 src-tauri/capabilities/  창별 권한. 새 command는 build.rs COMMANDS와 여기 allow-* 둘 다 추가
 src/
   components/  공용 UI
-  features/    terminal, workspace(탭·분할), keybindings, settings, ssh, sessions(사이드바·편집), vault, updates (files, snippets는 이후 단계)
+  features/    terminal, workspace(탭·분할), keybindings, settings, ssh, sessions(사이드바·편집), vault, updates, line(Telnet·시리얼), files(파일 패널) (snippets는 이후 단계)
   i18n/        i18n 초기화와 locales/{ko,en}.json
   lib/
 test-env/      테스트 서버 (3단계부터)
@@ -73,6 +73,14 @@ docs/
 - 자동 잠금: 20초마다 확인, 기본 15분. 터미널 입력도 사용으로 친다. 잠기면 `vault-locked` 이벤트.
 - 비밀번호 입력칸은 비제어 input, 보낸 뒤 바로 비운다. 백업은 별도 비밀번호로 같은 방식 암호화(`.tacbak`).
 - 화면 방향: Xshell을 참고하되 더 간편하게(빠른 연결 한 칸, 최근 연결 자동, 고급 설정은 접어 둠).
+
+## 파일 패널
+
+- SFTP는 터미널의 SSH 연결(`SshConnections`, 터미널 세션 ID로 찾음)에 `sftp` 서브시스템 채널을 더 연다. 다시 로그인하지 않는다. 터미널을 닫으면 연결도 목록에서 빠진다.
+- 파일 세션은 `files_open_sftp(sessionId)` → 파일 세션 ID로 list·mkdir·rename·chmod·delete·download·upload. 원격 경로는 `/`, 이름에 `/`·`..` 불가. 폴더 삭제는 재귀(링크는 따라가지 않음, 최대 1만 개).
+- 다운로드는 원격 이름을 윈도우 파일 이름으로 바꾼다(예약 문자·장치 이름). 대상이 있으면 `file_exists` → 화면이 건너뛰기·이어받기·덮어쓰기를 묻는다. 진행률은 Channel, 취소는 `files_cancel(transferId)`.
+- 현재 경로: xterm `registerOscHandler(7)`로 `file://host/path`를 받아 `files/bridge.ts`에 칸별로 둔다. "따라가기 설정"은 bash `PROMPT_COMMAND`를 이번 세션에만 켜거나 `~/.bashrc`에 표시(`tac-osc7`)와 함께 한 번만 추가한다. zsh는 안내 문구.
+- 탐색기에서 끌어다 놓기는 Tauri `onDragDropEvent`로 받는다. 이 때문에 웹뷰 HTML 끌어다 놓기가 꺼지므로 탭 순서 바꾸기는 포인터 이벤트로 한다.
 
 ## 탭·분할·단축키
 
