@@ -92,6 +92,7 @@ mod tests {
                     auth: AuthInput::Password,
                 },
                 last_used: None,
+                no_history: false,
             }],
             secrets: vec![BackupSecret {
                 session: "abc".into(),

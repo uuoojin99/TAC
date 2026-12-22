@@ -17,6 +17,8 @@ use std::sync::Arc;
 use commands::ssh::{self, PromptBroker};
 use commands::terminal::{self, ShellRegistry};
 use commands::{sessions, vault as vault_cmd};
+use session::history::HistoryStore;
+use session::snippets::SnippetStore;
 use session::store::SessionStore;
 use session::SessionManager;
 use tauri::Manager;
@@ -37,7 +39,10 @@ pub fn run() {
             let vault = Arc::new(Vault::open(dir.join("vault.json"), keystore::platform()));
             app.manage(vault.clone());
             app.manage(Arc::new(SessionStore::open(dir.join("sessions.json"))));
-            vault_cmd::spawn_auto_lock(app.handle().clone(), vault);
+            let history = Arc::new(HistoryStore::new(dir.join("history.json"), vault.clone()));
+            app.manage(history.clone());
+            app.manage(Arc::new(SnippetStore::open(dir.join("snippets.json"))));
+            vault_cmd::spawn_auto_lock(app.handle().clone(), vault, history);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -51,6 +56,14 @@ pub fn run() {
             ssh::ssh_open,
             ssh::ssh_prompt_answer,
             ssh::ssh_prompt_cancel,
+            commands::history::history_add,
+            commands::history::history_search,
+            commands::history::history_suggest,
+            commands::history::history_remove,
+            commands::history::history_clear,
+            commands::history::snippets_list,
+            commands::history::snippet_save,
+            commands::history::snippet_delete,
             commands::files::files_open_sftp,
             commands::files::files_open_ftp,
             commands::files::files_close,

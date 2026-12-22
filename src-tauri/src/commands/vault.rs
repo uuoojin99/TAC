@@ -8,6 +8,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 use zeroize::Zeroizing;
 
+use super::history::SharedHistory;
 use crate::error::{AppError, ErrorCode};
 use crate::session::store::{session_of_secret, SessionStore, SECRET_PREFIX};
 use crate::vault::{Vault, VaultError, VaultStatus};
@@ -59,11 +60,12 @@ fn prune_orphans(vault: &Vault, store: &SessionStore) {
 }
 
 /// Locks the vault when it has been idle for its auto-lock time.
-pub fn spawn_auto_lock(app: AppHandle, vault: SharedVault) {
+pub fn spawn_auto_lock(app: AppHandle, vault: SharedVault, history: SharedHistory) {
     tauri::async_runtime::spawn(async move {
         loop {
             tokio::time::sleep(IDLE_CHECK).await;
             if vault.lock_if_idle() {
+                history.forget_cache();
                 tracing::info!("vault locked after being idle");
                 let _ = app.emit(LOCKED_EVENT, ());
             }
@@ -117,8 +119,12 @@ pub async fn vault_unlock_remembered(
 }
 
 #[tauri::command]
-pub async fn vault_lock(vault: State<'_, SharedVault>) -> Result<VaultStatus, AppError> {
+pub async fn vault_lock(
+    vault: State<'_, SharedVault>,
+    history: State<'_, SharedHistory>,
+) -> Result<VaultStatus, AppError> {
     vault.lock();
+    history.forget_cache();
     Ok(vault.status())
 }
 

@@ -284,6 +284,7 @@ pub async fn backup_import(
             folder: s.folder.clone(),
             tags: s.tags.clone(),
             target: s.target.clone(),
+            no_history: s.no_history,
         })
         .collect();
     let added = store.add_many(&inputs)?;

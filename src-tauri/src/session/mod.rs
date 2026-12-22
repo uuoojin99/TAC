@@ -2,8 +2,10 @@
 //! sessions (`store`, `import`).
 
 pub mod flow;
+pub mod history;
 pub mod import;
 pub mod manager;
+pub mod snippets;
 pub mod store;
 
 pub use manager::{SessionEvent, SessionManager, SessionSink};

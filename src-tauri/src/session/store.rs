@@ -70,6 +70,9 @@ pub struct SavedSession {
     /// Milliseconds since 1970.
     #[serde(default)]
     pub last_used: Option<u64>,
+    /// Commands typed in this session are not kept in the history.
+    #[serde(default)]
+    pub no_history: bool,
 }
 
 /// A session as the editor sends it. No id means a new session.
@@ -83,6 +86,8 @@ pub struct SessionInput {
     #[serde(default)]
     pub tags: Vec<String>,
     pub target: Target,
+    #[serde(default)]
+    pub no_history: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -307,6 +312,7 @@ impl SessionStore {
                 s.folder = folder;
                 s.tags = tags;
                 s.target = target;
+                s.no_history = input.no_history;
                 Ok(s.clone())
             }
             None => {
@@ -320,6 +326,7 @@ impl SessionStore {
                     tags,
                     target,
                     last_used: None,
+                    no_history: input.no_history,
                 };
                 file.sessions.push(s.clone());
                 Ok(s)
@@ -359,6 +366,7 @@ impl SessionStore {
                     tags,
                     target,
                     last_used: None,
+                    no_history: input.no_history,
                 };
                 file.sessions.push(s.clone());
                 added.push(Some(s));
@@ -474,6 +482,7 @@ mod tests {
             folder: folder.into(),
             tags: vec!["prod".into(), "prod".into(), " db ".into()],
             target,
+            no_history: false,
         }
     }
 

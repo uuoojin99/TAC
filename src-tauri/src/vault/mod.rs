@@ -500,6 +500,38 @@ impl Vault {
         )
     }
 
+    /// Encrypts other app data (command history) with the data key, so it
+    /// opens only while the vault is unlocked. `aad` names what it is.
+    pub fn seal_extra(&self, plaintext: &[u8], aad: &[u8]) -> Result<(String, Sealed), VaultError> {
+        let state = self.lock_state();
+        let State::Unlocked { file, data_key, .. } = &*state else {
+            return Err(VaultError::Locked);
+        };
+        Ok((file.id.clone(), crypto::seal(data_key, plaintext, aad)?))
+    }
+
+    /// Opens data sealed by [`Vault::seal_extra`] for this vault (`vault_id`).
+    pub fn open_extra(
+        &self,
+        vault_id: &str,
+        sealed: &Sealed,
+        aad: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, VaultError> {
+        let state = self.lock_state();
+        let State::Unlocked { file, data_key, .. } = &*state else {
+            return Err(VaultError::Locked);
+        };
+        if file.id != vault_id {
+            // Made with a vault that was since replaced: unreadable.
+            return Err(VaultError::Corrupt("other vault".into()));
+        }
+        Ok(crypto::open(data_key, sealed, aad)?)
+    }
+
+    pub fn is_unlocked(&self) -> bool {
+        matches!(*self.lock_state(), State::Unlocked { .. })
+    }
+
     /// All secrets, for an encrypted backup. Requires the vault to be unlocked.
     pub fn export_secrets(
         &self,
