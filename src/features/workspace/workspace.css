@@ -671,6 +671,11 @@
   background: var(--hover);
 }
 
+.panel-icon.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
 .panel-icon svg {
   width: 15px;
   height: 15px;

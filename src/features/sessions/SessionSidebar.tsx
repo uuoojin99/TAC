@@ -5,9 +5,9 @@ import type { ShellInfo } from "../terminal/api";
 import { describeError } from "../terminal/errors";
 import type { SessionTarget } from "../workspace/model";
 import { sessionsApi, useSessions, type SavedSession, type SavedTarget } from "./api";
-import { fromRecent, targetText, toSessionTarget } from "./search";
+import { fromRecent, searchSessions, targetText, toSessionTarget } from "./search";
 import { PanelHead } from "../../components/PanelHead";
-import { ImportIcon, PlusIcon } from "../../components/icons";
+import { ImportIcon, PlusIcon, SearchIcon } from "../../components/icons";
 import { SessionEditor, type EditorDraft } from "./SessionEditor";
 import { allFolders, buildTree, type FolderNode, type SortOrder } from "./tree";
 import "./sessions.css";
@@ -66,6 +66,8 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onClose }: Props) {
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  /** `null` while the search box is closed. */
+  const [query, setQuery] = useState<string | null>(null);
 
   useEffect(() => {
     void sessionsApi.refresh().catch((e: unknown) => setNotice(describeError(t, e)));
@@ -97,6 +99,10 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onClose }: Props) {
 
   const tree = useMemo(() => buildTree(sessions, sort), [sessions, sort]);
   const folders = useMemo(() => allFolders(sessions), [sessions]);
+  const found = useMemo(
+    () => (query?.trim() ? searchSessions(sessions, query) : null),
+    [sessions, query],
+  );
 
   const connect = (s: SavedSession) => onOpen(toSessionTarget(s));
 
@@ -222,6 +228,16 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onClose }: Props) {
       <PanelHead title={t("sessions.title")} onClose={onClose}>
         <button
           type="button"
+          className={`panel-icon${query !== null ? " active" : ""}`}
+          aria-label={t("sessions.search")}
+          title={t("sessions.search")}
+          aria-pressed={query !== null}
+          onClick={() => setQuery(query === null ? "" : null)}
+        >
+          <SearchIcon />
+        </button>
+        <button
+          type="button"
           className="panel-icon"
           aria-label={t("sessions.new")}
           title={t("sessions.new")}
@@ -254,10 +270,47 @@ export function SessionSidebar({ shells, shellLabel, onOpen, onClose }: Props) {
         </p>
       )}
 
+      {query !== null && (
+        <div className="sidebar-search">
+          <input
+            type="search"
+            autoFocus
+            value={query}
+            placeholder={t("sessions.searchPlaceholder")}
+            aria-label={t("sessions.search")}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setQuery(null);
+              } else if (e.key === "Enter" && found?.[0]) {
+                e.preventDefault();
+                connect(found[0]);
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="panel-icon"
+            aria-label={t("sessions.searchClose")}
+            title={t("sessions.searchClose")}
+            onClick={() => setQuery(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       <div className="sidebar-scroll">
         <section>
           <h3 className="sidebar-heading">{t("sessions.saved")}</h3>
-          {sessions.length === 0 ? (
+          {found ? (
+            found.length === 0 ? (
+              <p className="sidebar-empty">{t("sessions.noResults")}</p>
+            ) : (
+              <ul className="session-list">{found.map((s) => sessionRow(s, 0, true))}</ul>
+            )
+          ) : sessions.length === 0 ? (
             <div className="sidebar-empty">
               <p>{t("sessions.empty")}</p>
               <button type="button" onClick={() => newSession()}>

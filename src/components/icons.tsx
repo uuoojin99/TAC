@@ -95,6 +95,15 @@ export function PlusIcon() {
   );
 }
 
+export function SearchIcon() {
+  return (
+    <svg {...common}>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="m15 15 5 5" />
+    </svg>
+  );
+}
+
 /** An arrow into a tray: bring sessions in from elsewhere. */
 export function ImportIcon() {
   return (

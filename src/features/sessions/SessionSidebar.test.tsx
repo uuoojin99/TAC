@@ -51,6 +51,19 @@ describe("SessionSidebar", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: /PuTTY/ }));
     expect(invoke).toHaveBeenCalledWith("sessions_import", { source: "putty" });
   });
+
+  it("searches from the head icon and opens the first match with Enter", async () => {
+    const { onOpen } = setup();
+    await userEvent.click(screen.getByRole("button", { name: "Search sessions" }));
+    const box = screen.getByRole("searchbox");
+    await userEvent.type(box, "nothing-like-it");
+    expect(screen.getByText("No matching sessions.")).toBeTruthy();
+    await userEvent.clear(box);
+    await userEvent.type(box, "#ngi{Enter}");
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "a1" }));
+    await userEvent.type(box, "{Escape}");
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
 });
 
 describe("SessionEditor", () => {

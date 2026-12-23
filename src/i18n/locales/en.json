@@ -250,7 +250,7 @@
     "noResults": "No matching sessions.",
     "recent": "Recent",
     "saved": "Saved sessions",
-    "empty": "No saved sessions yet. Type user@host above to connect now, or create a session.",
+    "empty": "No saved sessions yet. Create one, or type an address on the new tab page to connect right away.",
     "connect": "Connect",
     "edit": "Edit",
     "duplicate": "Duplicate",
@@ -281,7 +281,8 @@
     "saveAndConnect": "Save and connect",
     "connectOnly": "Connect without saving",
     "savePasswordHint": "Once saved, opening this session connects without asking. Leave it empty to be asked on the first connection, where you can save it.",
-    "import": "Import (~/.ssh/config, PuTTY)"
+    "import": "Import (~/.ssh/config, PuTTY)",
+    "searchClose": "Close search"
   },
   "backup": {
     "title": "Import and backup",

@@ -64,6 +64,18 @@
   color: #dc2626;
 }
 
+.sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 2px;
+}
+
+.sidebar-search input {
+  flex: 1;
+  min-width: 0;
+}
+
 .sidebar-scroll {
   flex: 1;
   min-height: 0;
