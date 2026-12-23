@@ -6,6 +6,13 @@ import { useSyncExternalStore } from "react";
  */
 export const REPO = "uuoojin99/TAC";
 export const RELEASES_API = `https://api.github.com/repos/${REPO}/releases?per_page=20`;
+/** One release by its tag, for "what changed" after updating. */
+export const releaseByTagApi = (version: string) =>
+  `https://api.github.com/repos/${REPO}/releases/tags/v${encodeURIComponent(version)}`;
+/** Installer downloads must come from here (inside the opener scope). */
+export const DOWNLOAD_PREFIX = `https://github.com/${REPO}/releases/download/`;
+/** Longest release notes kept. */
+const MAX_NOTES = 20_000;
 /** Only pages under this prefix may be opened. Matches the opener scope in capabilities. */
 export const RELEASE_PAGE_PREFIX = `https://github.com/${REPO}/releases/`;
 /** Automatic checks run at most this often. */
@@ -15,6 +22,10 @@ export interface Release {
   version: string;
   url: string;
   prerelease: boolean;
+  /** Release notes (Markdown) as written on GitHub. */
+  notes: string;
+  /** The Windows installer (`*-setup.exe`), when the release has one. */
+  download: string | null;
 }
 
 type Semver = [number, number, number, string | null];
@@ -41,23 +52,49 @@ interface ApiRelease {
   html_url?: unknown;
   draft?: unknown;
   prerelease?: unknown;
+  body?: unknown;
+  assets?: unknown;
+}
+
+function installerOf(assets: unknown): string | null {
+  if (!Array.isArray(assets)) return null;
+  for (const a of assets as { name?: unknown; browser_download_url?: unknown }[]) {
+    if (
+      typeof a?.name === "string" &&
+      a.name.endsWith("-setup.exe") &&
+      typeof a.browser_download_url === "string" &&
+      a.browser_download_url.startsWith(DOWNLOAD_PREFIX)
+    ) {
+      return a.browser_download_url;
+    }
+  }
+  return null;
+}
+
+/** One release from the API, or `null` when it is a draft or malformed. */
+export function toRelease(data: unknown): Release | null {
+  const r = (typeof data === "object" && data !== null ? data : {}) as ApiRelease;
+  if (r.draft === true || typeof r.tag_name !== "string" || typeof r.html_url !== "string") {
+    return null;
+  }
+  const version = r.tag_name.replace(/^v/, "");
+  if (!parseVersion(version) || !r.html_url.startsWith(RELEASE_PAGE_PREFIX)) return null;
+  return {
+    version,
+    url: r.html_url,
+    prerelease: r.prerelease === true,
+    notes: typeof r.body === "string" ? r.body.slice(0, MAX_NOTES) : "",
+    download: installerOf(r.assets),
+  };
 }
 
 /** The newest published release, ignoring drafts and anything malformed. */
 export function newestRelease(data: unknown): Release | null {
   if (!Array.isArray(data)) return null;
   let best: Release | null = null;
-  for (const r of data as ApiRelease[]) {
-    if (r.draft === true || typeof r.tag_name !== "string" || typeof r.html_url !== "string") {
-      continue;
-    }
-    if (!parseVersion(r.tag_name) || !r.html_url.startsWith(RELEASE_PAGE_PREFIX)) continue;
-    const release = {
-      version: r.tag_name.replace(/^v/, ""),
-      url: r.html_url,
-      prerelease: r.prerelease === true,
-    };
-    if (!best || compareVersions(release.version, best.version) > 0) best = release;
+  for (const r of data) {
+    const release = toRelease(r);
+    if (release && (!best || compareVersions(release.version, best.version) > 0)) best = release;
   }
   return best;
 }
@@ -67,13 +104,32 @@ export type CheckResult =
   | { kind: "available"; release: Release }
   | { kind: "failed" };
 
+const API_HEADERS = { Accept: "application/vnd.github+json" };
+
+/** The release of one version (its notes), or `null`. */
+export async function fetchRelease(
+  version: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Release | null> {
+  if (!parseVersion(version)) return null;
+  try {
+    const res = await fetchImpl(releaseByTagApi(version), {
+      headers: API_HEADERS,
+      credentials: "omit",
+    });
+    return res.ok ? toRelease(await res.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function checkForUpdate(
   currentVersion: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<CheckResult> {
   try {
     const res = await fetchImpl(RELEASES_API, {
-      headers: { Accept: "application/vnd.github+json" },
+      headers: API_HEADERS,
       // No cookies or other identifying data go with the request.
       credentials: "omit",
     });
@@ -88,7 +144,7 @@ export async function checkForUpdate(
   }
 }
 
-// Preferences, in localStorage until the encrypted store arrives (stage 5).
+// Preferences, in localStorage (nothing secret).
 const STORAGE_KEY = "tac.updates";
 
 export interface UpdatePrefs {
@@ -96,9 +152,16 @@ export interface UpdatePrefs {
   lastCheck: number;
   /** A version the user dismissed; not announced again. */
   dismissed: string | null;
+  /** The version that ran last, to say "updated" once after an update. */
+  lastRun: string | null;
 }
 
-const DEFAULT_PREFS: UpdatePrefs = { autoCheck: true, lastCheck: 0, dismissed: null };
+const DEFAULT_PREFS: UpdatePrefs = {
+  autoCheck: true,
+  lastCheck: 0,
+  dismissed: null,
+  lastRun: null,
+};
 
 export function sanitizePrefs(v: unknown): UpdatePrefs {
   const o = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
@@ -109,6 +172,7 @@ export function sanitizePrefs(v: unknown): UpdatePrefs {
         ? o.lastCheck
         : 0,
     dismissed: typeof o.dismissed === "string" && parseVersion(o.dismissed) ? o.dismissed : null,
+    lastRun: typeof o.lastRun === "string" && parseVersion(o.lastRun) ? o.lastRun : null,
   };
 }
 
@@ -152,4 +216,9 @@ export function useUpdatePrefs(): UpdatePrefs {
 
 export function isAutoCheckDue(p: UpdatePrefs, now: number): boolean {
   return p.autoCheck && now - p.lastCheck >= CHECK_INTERVAL_MS;
+}
+
+/** True once after the app was updated to `current` (not on a first install). */
+export function justUpdated(p: UpdatePrefs, current: string): boolean {
+  return p.lastRun !== null && compareVersions(current, p.lastRun) > 0;
 }

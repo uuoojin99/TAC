@@ -215,14 +215,20 @@
   "updates": {
     "title": "Updates",
     "current": "Current version {{version}}",
-    "autoCheck": "Check for a new version at startup (once a day)",
+    "autoCheck": "Check for new versions (once a day, also while the app stays open)",
     "checkNow": "Check now",
     "checking": "Checking…",
     "available": "Version {{version}} is available.",
-    "open": "Open download page",
-    "dismiss": "Don't remind me about this version",
+    "open": "Open release page",
+    "dismiss": "Skip this version",
     "upToDate": "You have the latest version.",
-    "failed": "Could not check. Check your internet connection."
+    "failed": "Could not check. Check your internet connection.",
+    "download": "Download installer",
+    "whatsNew": "What's new",
+    "updated": "TAC was updated to {{version}}.",
+    "notesTitle": "What's new in TAC {{version}}",
+    "noNotes": "This version has no release notes.",
+    "close": "Close"
   },
   "vault": {
     "password": "Master password",

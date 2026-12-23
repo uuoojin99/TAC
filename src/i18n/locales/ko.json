@@ -215,14 +215,20 @@
   "updates": {
     "title": "업데이트",
     "current": "현재 버전 {{version}}",
-    "autoCheck": "앱을 켤 때 새 버전 확인 (하루 한 번)",
+    "autoCheck": "새 버전 확인 (하루 한 번, 앱을 켜 둔 동안에도)",
     "checkNow": "지금 확인",
     "checking": "확인하는 중…",
     "available": "새 버전 {{version}}이(가) 있습니다.",
-    "open": "내려받기 페이지 열기",
-    "dismiss": "이 버전 알림 끄기",
+    "open": "릴리스 페이지 열기",
+    "dismiss": "이 버전 건너뛰기",
     "upToDate": "최신 버전입니다.",
-    "failed": "확인하지 못했습니다. 인터넷 연결을 확인해 주세요."
+    "failed": "확인하지 못했습니다. 인터넷 연결을 확인해 주세요.",
+    "download": "설치 파일 받기",
+    "whatsNew": "바뀐 점 보기",
+    "updated": "TAC {{version}}(으)로 업데이트되었습니다.",
+    "notesTitle": "TAC {{version}}에서 바뀐 점",
+    "noNotes": "이 버전에는 적힌 설명이 없습니다.",
+    "close": "닫기"
   },
   "vault": {
     "password": "마스터 비밀번호",
