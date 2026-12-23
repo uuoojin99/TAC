@@ -15,6 +15,7 @@ import { DEFAULT_SERIAL, serialProblem, type SerialSettings } from "../line/api"
 import { SerialFields } from "../line/SerialFields";
 import { sessionsApi, useSessions, type SavedSession, type SavedTarget } from "./api";
 import { targetText } from "./search";
+import { ENCODINGS } from "../terminal/encodings";
 import "../ssh/ssh.css";
 
 export interface EditorDraft {
@@ -26,6 +27,7 @@ export interface EditorDraft {
   secret?: SavedSession["secret"];
   noHistory?: boolean;
   color?: string;
+  encoding?: string;
 }
 
 interface Props {
@@ -89,6 +91,7 @@ export function SessionEditor({
   const [savePw, setSavePw] = useState(draft.secret === "saved" || !draft.id);
   const [noHistory, setNoHistory] = useState(Boolean(draft.noHistory));
   const [color, setColor] = useState<string | null>(draft.color ?? null);
+  const [encoding, setEncoding] = useState(draft.encoding ?? "utf-8");
   const [jumps, setJumps] = useState<string[]>(ssh?.jumps ?? []);
   const [forwards, setForwards] = useState<ForwardSpec[]>(ssh?.forwards ?? []);
   const [agentForward, setAgentForward] = useState(ssh?.agentForward ?? false);
@@ -188,6 +191,7 @@ export function SessionEditor({
         target,
         noHistory: kind === "ftp" ? false : noHistory,
         color: kind === "ftp" ? undefined : (color ?? undefined),
+        encoding: kind === "ftp" || kind === "local" || encoding === "utf-8" ? undefined : encoding,
       });
       if ((kind === "ssh" || kind === "ftp") && vault?.unlocked) {
         if (savePw && secret) await sessionsApi.setSecret(saved.id, secret);
@@ -443,6 +447,18 @@ export function SessionEditor({
                   noneLabel={t("terminalColor.useDefault")}
                 />
               </div>
+            )}
+            {(kind === "ssh" || kind === "telnet" || kind === "serial") && (
+              <label className="ssh-field">
+                <span>{t("encoding.label")}</span>
+                <select value={encoding} onChange={(e) => setEncoding(e.target.value)}>
+                  {ENCODINGS.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
             {kind !== "ftp" && (
               <label className="vault-check">

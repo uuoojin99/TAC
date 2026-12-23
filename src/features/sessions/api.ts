@@ -23,6 +23,8 @@ export interface SavedSession {
   noHistory?: boolean;
   /** Terminal background for this session, `#rrggbb`. */
   color?: string;
+  /** Server character set when it is not UTF-8. */
+  encoding?: string;
   /** Whether a password or passphrase is saved; "unknown" while the vault is locked. */
   secret: "saved" | "none" | "unknown";
 }
@@ -40,6 +42,7 @@ export interface SessionInput {
   target: SavedTarget;
   noHistory?: boolean;
   color?: string;
+  encoding?: string;
 }
 
 interface SessionsView {

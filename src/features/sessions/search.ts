@@ -75,9 +75,10 @@ export function searchSessions(sessions: SavedSession[], query: string): SavedSe
 export function toSessionTarget(s: SavedSession): SessionTarget {
   const noHistory = s.noHistory || undefined;
   const background = s.color || undefined;
+  const encoding = s.encoding || undefined;
   return s.target.kind === "local"
     ? { ...s.target, name: s.name, noHistory, background }
-    : { ...s.target, sessionId: s.id, name: s.name, noHistory, background };
+    : { ...s.target, sessionId: s.id, name: s.name, noHistory, background, encoding };
 }
 
 export function fromRecent(t: SavedTarget): SessionTarget {

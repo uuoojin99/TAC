@@ -65,7 +65,7 @@ export interface PromptRequest {
 
 export const sshApi = {
   open(
-    target: SshTarget & { sessionId?: string },
+    target: SshTarget & { sessionId?: string; encoding?: string },
     cols: number,
     rows: number,
     onData: (bytes: Uint8Array) => void,
@@ -85,6 +85,7 @@ export const sshApi = {
       },
       cols,
       rows,
+      encoding: target.encoding ?? null,
       onData: new Channel<RawOutput>((m) => onData(toBytes(m))),
       onEvent: new Channel<SessionEvent>(onEvent),
       onPrompt: new Channel<PromptRequest>(onPrompt),

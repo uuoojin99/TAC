@@ -708,6 +708,20 @@
   overflow: hidden;
 }
 
+.status-button {
+  height: 20px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+.status-button:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+
 .status-left .tab-light {
   margin: 0;
 }

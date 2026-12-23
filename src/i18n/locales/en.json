@@ -267,7 +267,7 @@
     "protocol": "Type",
     "localShell": "Local shell",
     "shell": "Shell",
-    "more": "More options (folder, tags, terminal color, jump hosts, forwarding)",
+    "more": "More options (folder, tags, terminal color, encoding, jump hosts, forwarding)",
     "folder": "Folder",
     "folderPlaceholder": "e.g. Work/Production",
     "tags": "Tags",
@@ -626,5 +626,9 @@
       "local": "Local shell",
       "serial": "Serial"
     }
+  },
+  "encoding": {
+    "label": "Encoding",
+    "change": "Change encoding"
   }
 }

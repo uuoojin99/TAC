@@ -20,6 +20,8 @@ export interface PaneLink {
   /** Terminal size, for the status bar. */
   cols?: number;
   rows?: number;
+  /** Character set the pane uses now; UTF-8 when unset. */
+  encoding?: string;
 }
 
 export type LinkState = "connecting" | "connected" | "disconnected";

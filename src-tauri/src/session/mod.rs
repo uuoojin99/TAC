@@ -1,6 +1,7 @@
 //! Sessions: running terminal sessions (`manager`, `flow`) and saved
 //! sessions (`store`, `import`).
 
+pub mod codec;
 pub mod flow;
 pub mod history;
 pub mod import;

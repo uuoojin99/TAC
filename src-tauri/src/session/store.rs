@@ -108,6 +108,9 @@ pub struct SavedSession {
     /// Terminal background for this session, `#rrggbb`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Server character set other than UTF-8, such as `euc-kr`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<String>,
 }
 
 /// A session as the editor sends it. No id means a new session.
@@ -125,6 +128,8 @@ pub struct SessionInput {
     pub no_history: bool,
     #[serde(default)]
     pub color: Option<String>,
+    #[serde(default)]
+    pub encoding: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,6 +189,15 @@ fn check_color(color: Option<&str>) -> Result<Option<String>, StoreError> {
             Ok(Some(c.to_ascii_lowercase()))
         }
         Some(_) => Err(StoreError::Invalid("color")),
+    }
+}
+
+/// A character set from `session::codec`; UTF-8 (the default) is kept as none.
+fn check_encoding(encoding: Option<&str>) -> Result<Option<String>, StoreError> {
+    match encoding {
+        None | Some("") | Some("utf-8") => Ok(None),
+        Some(e) if crate::session::codec::by_name(e).is_some() => Ok(Some(e.to_owned())),
+        Some(_) => Err(StoreError::Invalid("encoding")),
     }
 }
 
@@ -357,6 +371,7 @@ impl SessionStore {
     pub fn upsert(&self, input: &SessionInput) -> Result<SavedSession, StoreError> {
         let (name, folder, tags, target) = validate(input)?;
         let color = check_color(input.color.as_deref())?;
+        let encoding = check_encoding(input.encoding.as_deref())?;
         self.change(|file| match &input.id {
             Some(id) => {
                 let s = file
@@ -370,6 +385,7 @@ impl SessionStore {
                 s.target = target;
                 s.no_history = input.no_history;
                 s.color = color;
+                s.encoding = encoding;
                 Ok(s.clone())
             }
             None => {
@@ -385,6 +401,7 @@ impl SessionStore {
                     last_used: None,
                     no_history: input.no_history,
                     color: color.clone(),
+                    encoding: encoding.clone(),
                 };
                 file.sessions.push(s.clone());
                 Ok(s)
@@ -402,9 +419,11 @@ impl SessionStore {
         self.change(|file| {
             let mut added = Vec::new();
             for input in inputs {
-                let (Ok((name, folder, tags, target)), Ok(color)) =
-                    (validate(input), check_color(input.color.as_deref()))
-                else {
+                let (Ok((name, folder, tags, target)), Ok(color), Ok(encoding)) = (
+                    validate(input),
+                    check_color(input.color.as_deref()),
+                    check_encoding(input.encoding.as_deref()),
+                ) else {
                     added.push(None);
                     continue;
                 };
@@ -428,6 +447,7 @@ impl SessionStore {
                     last_used: None,
                     no_history: input.no_history,
                     color: color.clone(),
+                    encoding: encoding.clone(),
                 };
                 file.sessions.push(s.clone());
                 added.push(Some(s));
@@ -538,6 +558,16 @@ mod tests {
     }
 
     #[test]
+    fn encodings_are_listed_ones() {
+        assert_eq!(check_encoding(Some("utf-8")).unwrap(), None);
+        assert_eq!(
+            check_encoding(Some("euc-kr")).unwrap().as_deref(),
+            Some("euc-kr")
+        );
+        assert!(check_encoding(Some("utf-7")).is_err());
+    }
+
+    #[test]
     fn colors_are_hex_or_nothing() {
         assert_eq!(
             check_color(Some("#1E293B")).unwrap().as_deref(),
@@ -557,6 +587,7 @@ mod tests {
             target,
             no_history: false,
             color: None,
+            encoding: None,
         }
     }
 

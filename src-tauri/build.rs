@@ -7,6 +7,7 @@ const COMMANDS: &[&str] = &[
     "terminal_write",
     "terminal_resize",
     "terminal_ack",
+    "terminal_set_encoding",
     "terminal_close",
     "ssh_open",
     "ssh_prompt_answer",

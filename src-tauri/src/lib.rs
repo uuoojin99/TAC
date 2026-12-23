@@ -66,6 +66,7 @@ pub fn run() {
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_ack,
+            terminal::terminal_set_encoding,
             terminal::terminal_close,
             ssh::ssh_open,
             ssh::ssh_prompt_answer,

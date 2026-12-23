@@ -6,6 +6,7 @@ use tauri::ipc::{Channel, Response};
 use tauri::State;
 
 use crate::error::{AppError, ErrorCode};
+use crate::session::codec;
 use crate::session::{SessionEvent, SessionManager, SessionSink};
 use crate::transport::local::LocalShellTransport;
 use crate::transport::shells::{detect_shells, ShellInfo, ShellSpec};
@@ -93,6 +94,7 @@ pub async fn terminal_open(
             data: on_data,
             events: on_event,
         },
+        None,
     )?;
     tracing::info!(session = id, shell = %spec.info.id, "terminal opened");
     Ok(id)
@@ -106,7 +108,8 @@ pub async fn terminal_write(
 ) -> Result<(), AppError> {
     validate_write(&data)?;
     // Input is never logged: it may contain passwords typed at a prompt.
-    sessions.transport(session_id)?.write(data).await?;
+    let (transport, data) = sessions.input(session_id, data)?;
+    transport.write(data).await?;
     Ok(())
 }
 
@@ -130,6 +133,30 @@ pub async fn terminal_ack(
 ) -> Result<(), AppError> {
     sessions.ack(session_id, bytes as usize)?;
     Ok(())
+}
+
+/// Changes a running session's character set (see `session::codec`).
+#[tauri::command]
+pub async fn terminal_set_encoding(
+    sessions: State<'_, SessionManager>,
+    session_id: u32,
+    encoding: String,
+) -> Result<(), AppError> {
+    let encoding = parse_encoding(Some(&encoding))?;
+    sessions.set_encoding(session_id, encoding.unwrap_or(encoding_rs::UTF_8))?;
+    Ok(())
+}
+
+/// An encoding name from the frontend; `None` means UTF-8.
+pub fn parse_encoding(
+    name: Option<&str>,
+) -> Result<Option<&'static encoding_rs::Encoding>, AppError> {
+    match name {
+        None => Ok(None),
+        Some(n) => codec::by_name(n)
+            .map(Some)
+            .ok_or_else(|| AppError::with_detail(ErrorCode::InvalidInput, "encoding")),
+    }
 }
 
 #[tauri::command]

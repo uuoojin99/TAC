@@ -290,6 +290,7 @@ pub async fn backup_import(
             target: s.target.clone(),
             no_history: s.no_history,
             color: s.color.clone(),
+            encoding: s.encoding.clone(),
         })
         .collect();
     let added = store.add_many(&inputs)?;

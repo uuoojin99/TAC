@@ -40,6 +40,8 @@ interface Saved {
   noHistory?: boolean;
   /** Terminal background chosen for this session. */
   background?: string;
+  /** Server character set when it is not UTF-8, such as "euc-kr". */
+  encoding?: string;
 }
 
 export interface PaneInfo {

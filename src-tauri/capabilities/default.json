@@ -12,6 +12,7 @@
     "allow-terminal-write",
     "allow-terminal-resize",
     "allow-terminal-ack",
+    "allow-terminal-set-encoding",
     "allow-terminal-close",
     "allow-ssh-open",
     "allow-ssh-prompt-answer",

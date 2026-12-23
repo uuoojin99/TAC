@@ -8,7 +8,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 
 import { commandFor, getBindings, useBindings, type Command } from "../keybindings/keybindings";
-import { emitOutput, parseOsc7, removePane, updatePane } from "../files/bridge";
+import { emitOutput, getPane, parseOsc7, removePane, updatePane } from "../files/bridge";
 import { getHistorySettings, historyApi, snippetText, type Snippet } from "../snippets/api";
 import { CommandLine } from "../snippets/line";
 import { historyScope } from "../snippets/scope";
@@ -260,6 +260,7 @@ export function TerminalView({
       cwd: null,
       label: current.kind === "ssh" ? targetLabel(current) : undefined,
       savedId: current.kind !== "local" ? current.sessionId : undefined,
+      encoding: current.kind !== "local" ? current.encoding : undefined,
       send: (text) => {
         line.reset();
         input.push(encoder.encode(text));
@@ -358,14 +359,16 @@ export function TerminalView({
       setStatus({ kind: "connecting" });
       setPrompt(null);
       callbacks.current.onRunningChange(true);
+      // The encoding picked in the status bar wins over the saved one.
+      const encoding = getPane(paneId)?.encoding;
       const opened =
         target.kind === "local"
           ? terminalApi.open(target.shellId, term.cols, term.rows, onData, onEvent)
           : target.kind === "ssh"
-            ? sshApi.open(target, term.cols, term.rows, onData, onEvent, onPrompt)
+            ? sshApi.open({ ...target, encoding }, term.cols, term.rows, onData, onEvent, onPrompt)
             : target.kind === "telnet"
-              ? lineApi.telnetOpen(target, term.cols, term.rows, onData, onEvent)
-              : lineApi.serialOpen(target, onData, onEvent);
+              ? lineApi.telnetOpen({ ...target, encoding }, term.cols, term.rows, onData, onEvent)
+              : lineApi.serialOpen({ ...target, encoding }, onData, onEvent);
       opened
         .then((id) => {
           if (disposed) {

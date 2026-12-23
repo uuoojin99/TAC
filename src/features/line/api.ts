@@ -54,7 +54,7 @@ export function telnetLabel(t: TelnetTarget): string {
 
 export const lineApi = {
   telnetOpen(
-    target: TelnetTarget & { sessionId?: string },
+    target: TelnetTarget & { sessionId?: string; encoding?: string },
     cols: number,
     rows: number,
     onData: (bytes: Uint8Array) => void,
@@ -66,18 +66,20 @@ export const lineApi = {
       port: target.port,
       cols,
       rows,
+      encoding: target.encoding ?? null,
       onData: new Channel<RawOutput>((m) => onData(toBytes(m))),
       onEvent: new Channel<SessionEvent>(onEvent),
     });
   },
 
   serialOpen(
-    settings: SerialSettings & { sessionId?: string },
+    settings: SerialSettings & { sessionId?: string; encoding?: string },
     onData: (bytes: Uint8Array) => void,
     onEvent: (event: SessionEvent) => void,
   ): Promise<number> {
-    const { sessionId, ...rest } = settings as SerialSettings & {
+    const { sessionId, encoding, ...rest } = settings as SerialSettings & {
       sessionId?: string;
+      encoding?: string;
       kind?: string;
       name?: string;
     };
@@ -94,6 +96,7 @@ export const lineApi = {
     return invoke<number>("serial_open", {
       sessionId: sessionId ?? null,
       settings: clean,
+      encoding: encoding ?? null,
       onData: new Channel<RawOutput>((m) => onData(toBytes(m))),
       onEvent: new Channel<SessionEvent>(onEvent),
     });

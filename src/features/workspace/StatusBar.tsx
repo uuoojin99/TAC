@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ENCODINGS, encodingLabel, setPaneEncoding } from "../terminal/encodings";
 import { usePane } from "../files/bridge";
 import { serialLabel, telnetLabel } from "../line/api";
 import { targetLabel } from "../ssh/api";
@@ -16,6 +18,19 @@ export function StatusBar({ paneId, target, shellName }: Props) {
   const { t } = useTranslation();
   const pane = usePane(paneId);
   const state = pane?.state;
+  const [picking, setPicking] = useState<{ x: number; y: number } | null>(null);
+  const canPick = target?.kind === "ssh" || target?.kind === "telnet" || target?.kind === "serial";
+
+  useEffect(() => {
+    if (!picking) return;
+    const close = () => setPicking(null);
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("blur", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("blur", close);
+    };
+  }, [picking]);
 
   let kind = "";
   let detail = "";
@@ -54,8 +69,53 @@ export function StatusBar({ paneId, target, shellName }: Props) {
       {target && target.kind !== "ftp" && (
         <span className="status-right">
           {pane?.cols && pane.rows ? <span>{`${pane.cols} × ${pane.rows}`}</span> : null}
-          <span>UTF-8</span>
+          {canPick && paneId ? (
+            <button
+              type="button"
+              className="status-button"
+              title={t("encoding.change")}
+              aria-haspopup="menu"
+              aria-expanded={picking !== null}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                setPicking(picking ? null : { x: box.right, y: box.top });
+              }}
+            >
+              {encodingLabel(pane?.encoding)}
+            </button>
+          ) : (
+            <span>UTF-8</span>
+          )}
         </span>
+      )}
+      {picking && paneId && (
+        <div
+          className="context-menu"
+          role="menu"
+          aria-label={t("encoding.change")}
+          style={{
+            right: window.innerWidth - picking.x,
+            bottom: window.innerHeight - picking.y + 2,
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {ENCODINGS.map((e) => (
+            <button
+              key={e.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={(pane?.encoding ?? "utf-8") === e.id}
+              onClick={() => {
+                setPicking(null);
+                void setPaneEncoding(paneId, e.id).catch(() => {});
+              }}
+            >
+              <span>{e.label}</span>
+              {(pane?.encoding ?? "utf-8") === e.id && <span aria-hidden="true">✓</span>}
+            </button>
+          ))}
+        </div>
       )}
     </footer>
   );

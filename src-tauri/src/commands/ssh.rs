@@ -16,7 +16,7 @@ use zeroize::Zeroizing;
 
 use super::forward::Forwards;
 use super::sessions::SharedStore;
-use super::terminal::{validate_size, ChannelSink};
+use super::terminal::{parse_encoding, validate_size, ChannelSink};
 use super::vault::SharedVault;
 use crate::error::{AppError, ErrorCode};
 use crate::session::store::{secret_id, SshOptions, Target};
@@ -336,11 +336,13 @@ pub async fn ssh_open(
     options: Option<SshOptions>,
     cols: u16,
     rows: u16,
+    encoding: Option<String>,
     on_data: Channel<Response>,
     on_event: Channel<SessionEvent>,
     on_prompt: Channel<PromptRequest>,
 ) -> Result<u32, AppError> {
     let size = validate_size(cols, rows)?;
+    let encoding = parse_encoding(encoding.as_deref())?;
     let target = validate_target(&host, port, &user, auth.clone())?;
     let options = options.unwrap_or_default();
     options.validate()?;
@@ -385,6 +387,7 @@ pub async fn ssh_open(
             data: on_data,
             events: on_event,
         },
+        encoding,
     )?;
     connections.insert(id, connection.clone());
     // Saved forwards start now; one that fails shows in the forward list.

@@ -5,7 +5,7 @@ use tauri::ipc::{Channel, Response};
 use tauri::State;
 
 use super::sessions::SharedStore;
-use super::terminal::{validate_size, ChannelSink};
+use super::terminal::{parse_encoding, validate_size, ChannelSink};
 use crate::error::{AppError, ErrorCode};
 use crate::session::store::Target;
 use crate::session::{SessionEvent, SessionManager};
@@ -40,10 +40,12 @@ pub async fn telnet_open(
     port: u16,
     cols: u16,
     rows: u16,
+    encoding: Option<String>,
     on_data: Channel<Response>,
     on_event: Channel<SessionEvent>,
 ) -> Result<u32, AppError> {
     let size = validate_size(cols, rows)?;
+    let encoding = parse_encoding(encoding.as_deref())?;
     let target = TelnetTarget::new(&host, port)
         .map_err(|f| AppError::with_detail(ErrorCode::InvalidInput, f))?;
     tracing::info!(host = %target.host(), port = target.port(), "telnet connecting");
@@ -54,6 +56,7 @@ pub async fn telnet_open(
             data: on_data,
             events: on_event,
         },
+        encoding,
     )?;
     remember(
         store.inner(),
@@ -81,9 +84,11 @@ pub async fn serial_open(
     store: State<'_, SharedStore>,
     session_id: Option<String>,
     settings: SerialSettings,
+    encoding: Option<String>,
     on_data: Channel<Response>,
     on_event: Channel<SessionEvent>,
 ) -> Result<u32, AppError> {
+    let encoding = parse_encoding(encoding.as_deref())?;
     settings
         .validate()
         .map_err(|f| AppError::with_detail(ErrorCode::InvalidInput, f))?;
@@ -98,6 +103,7 @@ pub async fn serial_open(
             data: on_data,
             events: on_event,
         },
+        encoding,
     )?;
     tracing::info!(session = id, port = %settings.port, baud = settings.baud, "serial session opened");
     remember(

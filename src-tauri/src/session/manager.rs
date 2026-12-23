@@ -4,9 +4,11 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use encoding_rs::{Encoding, UTF_8};
 use serde::Serialize;
 use tokio::sync::mpsc;
 
+use super::codec::Codec;
 use super::flow::Flow;
 use crate::transport::{TerminalTransport, TransportEvent, TransportHandle};
 
@@ -49,7 +51,10 @@ pub enum SessionError {
 struct Session {
     transport: Arc<dyn TerminalTransport>,
     flow: Arc<Flow>,
+    codec: SharedCodec,
 }
+
+type SharedCodec = Arc<Mutex<Codec>>;
 
 type SessionMap = Arc<Mutex<HashMap<u32, Session>>>;
 
@@ -61,14 +66,17 @@ pub struct SessionManager {
 
 impl SessionManager {
     /// Registers a started transport and begins streaming its output.
+    /// `encoding` is the server's character set (UTF-8 when `None`).
     pub fn attach(
         &self,
         handle: TransportHandle,
         sink: impl SessionSink,
+        encoding: Option<&'static Encoding>,
     ) -> Result<u32, SessionError> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
         let transport: Arc<dyn TerminalTransport> = Arc::from(handle.transport);
         let flow = Arc::new(Flow::default());
+        let codec = Arc::new(Mutex::new(Codec::new(encoding.unwrap_or(UTF_8))));
         {
             let mut map = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
             if map.len() >= MAX_SESSIONS {
@@ -79,11 +87,19 @@ impl SessionManager {
                 Session {
                     transport: transport.clone(),
                     flow: flow.clone(),
+                    codec: codec.clone(),
                 },
             );
         }
         sink.event(SessionEvent::Connected);
-        tauri::async_runtime::spawn(pump(id, handle.events, sink, flow, self.sessions.clone()));
+        tauri::async_runtime::spawn(pump(
+            id,
+            handle.events,
+            sink,
+            flow,
+            codec,
+            self.sessions.clone(),
+        ));
         Ok(id)
     }
 
@@ -96,6 +112,31 @@ impl SessionManager {
 
     pub fn transport(&self, id: u32) -> Result<Arc<dyn TerminalTransport>, SessionError> {
         self.get(id).map(|(t, _)| t)
+    }
+
+    /// Typed input converted to the session's encoding, with the transport
+    /// to write it to.
+    pub fn input(
+        &self,
+        id: u32,
+        data: Vec<u8>,
+    ) -> Result<(Arc<dyn TerminalTransport>, Vec<u8>), SessionError> {
+        let map = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        let s = map.get(&id).ok_or(SessionError::NotFound)?;
+        let data = s
+            .codec
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .encode(data);
+        Ok((s.transport.clone(), data))
+    }
+
+    /// Changes the character set of a running session.
+    pub fn set_encoding(&self, id: u32, encoding: &'static Encoding) -> Result<(), SessionError> {
+        let map = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        let s = map.get(&id).ok_or(SessionError::NotFound)?;
+        *s.codec.lock().unwrap_or_else(|e| e.into_inner()) = Codec::new(encoding);
+        Ok(())
     }
 
     pub fn ack(&self, id: u32, bytes: usize) -> Result<(), SessionError> {
@@ -134,6 +175,7 @@ async fn pump(
     mut events: mpsc::Receiver<TransportEvent>,
     sink: impl SessionSink,
     flow: Arc<Flow>,
+    codec: SharedCodec,
     sessions: SessionMap,
 ) {
     let mut pending: Option<TransportEvent> = None;
@@ -156,6 +198,14 @@ async fn pump(
                         }
                         Err(_) => break,
                     }
+                }
+                let batch = codec
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .decode(batch);
+                if batch.is_empty() {
+                    // Only part of a character so far.
+                    continue;
                 }
                 flow.sent(batch.len());
                 if !sink.data(batch) {
@@ -272,7 +322,7 @@ mod tests {
             .await
             .unwrap();
         let sink = MemSink::default();
-        let id = manager.attach(h, sink.clone()).unwrap();
+        let id = manager.attach(h, sink.clone(), None).unwrap();
         assert_eq!(id, 1);
 
         eventually(|| sink.events().len() == 2).await;
@@ -294,7 +344,7 @@ mod tests {
         let manager = SessionManager::default();
         let (tx, h) = handle();
         let sink = MemSink::default();
-        let id = manager.attach(h, sink.clone()).unwrap();
+        let id = manager.attach(h, sink.clone(), None).unwrap();
 
         let chunk = MAX_BATCH;
         let chunks = HIGH_WATER / chunk + 4;
@@ -329,7 +379,7 @@ mod tests {
         for _ in 0..SESSIONS {
             let (tx, h) = handle();
             let sink = MemSink::default();
-            let id = manager.attach(h, sink.clone()).unwrap();
+            let id = manager.attach(h, sink.clone(), None).unwrap();
             let producer = tokio::spawn(async move {
                 for _ in 0..PER_SESSION / CHUNK {
                     if tx
