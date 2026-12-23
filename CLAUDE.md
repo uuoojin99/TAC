@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-윈도우용 통합 원격 접속 프로그램. 하나의 앱에서 여러 원격 세션, 파일 전송, 편의·보안 기능을 제공한다. 최종 목표는 일반 사용자 판매(winget 배포), 테스트 기간에는 공개 GitHub Releases로 배포한다. 진행 상황은 [docs/ROADMAP.md](docs/ROADMAP.md)에 있다.
+윈도우용 통합 원격 접속 프로그램. 하나의 앱에서 여러 원격 세션, 파일 전송, 편의·보안 기능을 제공한다. 무료로 배포하고 최종 배포처는 공개 GitHub Releases다(MIT 라이선스). 코드 서명·winget은 나중에. 진행 상황은 [docs/ROADMAP.md](docs/ROADMAP.md)에 있다.
 
 ## 지원 범위
 
@@ -29,7 +29,7 @@ src-tauri/src/
   transport/   터미널 프로토콜. mod.rs(trait), local.rs(ConPTY), shells.rs(셸 감지), ssh.rs(russh), agent.rs, forward.rs(포트 포워딩·SOCKS), keys.rs(키 파일), telnet.rs, serial.rs
   files/       파일 프로토콜. mod.rs(FileProvider trait·경로 도우미), sftp.rs(russh-sftp), scp.rs, ftp.rs(suppaftp), transfer.rs(진행률·취소·이어받기)
   vault/       암호화 저장소. mod.rs(Vault), crypto.rs(Argon2id·XChaCha20), keystore.rs(자격 증명 관리자), backup.rs
-  session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs), 저장 세션(store.rs), 가져오기(import.rs), 히스토리(history.rs), 스니펫(snippets.rs)
+  session/     실행 중인 세션(manager.rs), 출력 흐름 제어(flow.rs), 인코딩(codec.rs), 출력 기록(log.rs), 저장 세션(store.rs), 가져오기(import.rs), 히스토리(history.rs), 스니펫(snippets.rs)
   commands/    Tauri command. 입력 검증은 여기서
   error.rs     프런트로 보내는 오류 (code + detail). 프런트가 code를 번역해서 보여 준다
   diag.rs      앱 로그(tracing 수집기, 메모리 5000줄 + logs/tac.log 1MiB 교체)와 진단 로그 내보내기(비밀 가림)
@@ -48,6 +48,8 @@ docs/
 - 출력: transport → (bounded mpsc) → session pump → 세션별 Tauri Channel(바이너리) → xterm.write
 - 배압: 프런트가 xterm에 그린 바이트를 `terminal_ack`로 알린다. 미확인 512KiB 초과 시 pump가 멈추고 128KiB 이하에서 재개. pump가 멈추면 PTY 읽기도 막힌다.
 - 입력: 프런트 InputQueue가 순서대로 하나씩 `terminal_write`. 입력 내용은 로그에 남기지 않는다.
+- 인코딩(`session/codec.rs`, encoding_rs): 세션마다 UTF-8·EUC-KR·Shift_JIS·GB18030·Big5·Windows-1252. pump가 출력을 UTF-8로 바꾸고(글자가 읽기 사이에 잘려도 이어 붙임) `terminal_write` 입력을 세션 인코딩으로 바꾼다(못 담는 글자는 `?`). 열 때 `encoding` 인자, 연결 중에는 `terminal_set_encoding`(상태 표시줄의 인코딩 버튼). 저장 세션의 `encoding`(UTF-8이면 비움, Rust에서 목록 검사). 로컬 셸은 항상 UTF-8.
+- 출력 기록(`session/log.rs`): `terminal_log_start(sessionId, name)`이 `문서\TAC\logs\<이름>_<시각>.log`를 새로 만든다(이름은 Rust에서 정리, 있으면 ` (2)`). pump가 디코딩한 출력에서 제어 시퀀스를 빼고 쓴다. 암호화하지 않는다(화면에 안내). 우클릭 메뉴, 저장 세션 `logOutput`(연결하면 자동), 다시 연결하면 새 파일로 이어서. 상태 표시줄 빨간 점 → `terminal_log_folder`(탐색기).
 - 셸 실행 파일 경로는 Rust에만 있다. 프런트는 셸 ID만 보낸다.
 - ConPTY는 시작할 때 커서 위치 요청(`ESC[6n`)을 보내고 응답을 기다린다. xterm.js가 응답하므로 앱에선 문제없고, 테스트에서는 직접 응답해야 한다.
 
@@ -76,7 +78,7 @@ docs/
 
 - 앱 데이터 폴더에 `vault.json`(암호화)과 `sessions.json`(평문, 비밀 없음)을 둔다. 쓰기는 임시 파일 후 rename.
 - vault 파일: Argon2id(64MiB, 3회)로 만든 키가 무작위 데이터 키를 감싸고, 데이터 키가 비밀 목록을 암호화한다. 비밀번호를 바꾸면 데이터 키만 다시 감싼다. 파일의 KDF 값은 상한을 검사한다.
-- 마스터 비밀번호·잠금은 없다(사용자 요청). `vault_open_auto`가 앱 시작 때 저장소를 연다: 없으면 사람이 입력하지 않는 무작위 비밀번호로 만들고 감싸는 키를 Windows 자격 증명 관리자(`TAC vault key`, DPAPI)에 둔다. 비밀은 그대로 암호화되어 이 Windows 계정에서만 열린다. 예전 버전에서 마스터 비밀번호로 만든 저장소는 그 비밀번호를 한 번만 받고(`vault_unlock` + remember) 이후 자동으로 연다. 자동 잠금은 0(꺼짐).
+- 마스터 비밀번호·잠금은 없다(사용자 요청, 잠금 명령·자동 잠금 타이머도 지웠다). `vault_open_auto`가 앱 시작 때 저장소를 연다: 없으면 사람이 입력하지 않는 무작위 비밀번호로 만들고 감싸는 키를 Windows 자격 증명 관리자(`TAC vault key`, DPAPI)에 둔다. 비밀은 그대로 암호화되어 이 Windows 계정에서만 열린다. 예전 버전에서 마스터 비밀번호로 만든 저장소는 그 비밀번호를 한 번만 받고(`vault_unlock` + remember) 이후 자동으로 연다. 자동 잠금은 0(꺼짐).
 - 세션 비밀은 vault의 `session:<id>:secret`. 프런트는 `secret: saved|none|unknown`만 안다. `ssh_open`에 `sessionId`를 주면 Rust가 저장된 비밀로 첫 질문에 답한다(재시도부터는 사용자에게 묻는다).
 - 비밀번호 저장: 세션 편집 창의 "비밀번호 저장" 체크(새 세션은 기본 켬), 또는 연결할 때 묻는 창의 "이 세션에 비밀번호 저장"(`ssh_prompt_answer`의 `remember`). 후자는 연결이 성공한 뒤에만 vault에 넣는다(`Kept`, `save_kept`).
 - 비밀번호 입력칸은 비제어 input, 보낸 뒤 바로 비운다. 백업은 별도 비밀번호로 같은 방식 암호화(`.tacbak`).
@@ -113,8 +115,9 @@ docs/
 - 세션 목록·파일 패널은 위쪽 제목 줄의 ×로 닫는다(`PanelHead`).
 - 탭 모서리는 각지게. 탭 앞에는 연결 불빛만(`files/bridge.ts`의 `state`, TerminalView가 갱신): 초록 연결됨, 노랑 연결 중, 빨강 끊김(탭의 칸 중 하나라도 끊기면 빨강). 불빛이 없는 새 탭·FTP 탭만 아이콘.
 - 상단 오른쪽은 아이콘 버튼: 세션 복제·오른쪽 나누기·아래 나누기 | 파일·동시 입력·테마·설정. 아래 상태 표시줄(`StatusBar`)은 활성 칸의 연결 상태·종류·이름·주소, 오른쪽에 터미널 크기(cols×rows)와 인코딩(UTF-8).
-- 세션 패널은 제목 줄(새 세션 +, 가져오기 메뉴 ~/.ssh/config·PuTTY, ×)과 저장한 세션 트리만. 빠른 연결·검색·최근은 새 탭 화면에 있다.
+- 세션 패널은 제목 줄(검색 돋보기, 새 세션 +, 가져오기 메뉴 ~/.ssh/config·PuTTY, ×)과 저장한 세션 트리만. 돋보기를 누르면 검색 칸이 열리고(Enter 첫 결과 열기, Esc 닫기) 결과는 평평한 목록. 빠른 연결·최근은 새 탭 화면에 있다.
 - 대화 상자는 제목 줄을 잡아 옮긴다(`components/useDialogDrag.ts`, 창 밖으로는 못 나감). 세션 편집 창은 제목·버튼은 고정, 입력칸 영역(`.dialog-body`)만 스크롤.
+- 창 크기·위치·최대화는 `tauri-plugin-window-state`(Rust만, 프런트 권한 없음)가 기억한다.
 - 설정은 팝업 창. 세션 목록·파일 패널 너비는 끌어서 바꾸고 `tac.workspace.widths`에 기억한다. Ctrl+휠은 터미널 글자 크기(모든 터미널, 설정에 저장).
 - 모든 탭의 칸을 한 층에 절대 위치로 그리고 칸 ID를 key로 쓴다. 분할해도 `TerminalView`가 다시 마운트되지 않아 셸이 유지된다. 숨은 탭은 `visibility:hidden`, 크기가 0이면 fit하지 않는다.
 - 셸이 실행 중일 때만 칸·탭·창 닫기를 확인한다. 창은 `onCloseRequested` + `destroy()`(`core:window:allow-destroy`).
@@ -136,8 +139,9 @@ docs/
 - 버전은 5개 파일에 있다. `npm run version:set x.y.z`로 바꾸고 `npm run version:check`(CI)로 검사한다.
 - `v*` 태그 push → `release.yml`이 태그·버전 일치 확인 → 테스트 → `tauri-apps/tauri-action`으로 NSIS·MSI를 pre-release에 올린다. 태그 push는 사용자 승인 후에만.
 - 릴리스 본문은 `docs/releases/<태그>.md`(있으면) + 고정 안내 문구. README는 사용자용 소개(캡처는 `docs/images/`), 개발 안내는 `docs/DEVELOPMENT.md`.
-- 새 버전 확인은 웹뷰에서 공개 API(`api.github.com/repos/uuoojin99/TAC/releases`)를 부른다. CSP `connect-src`는 이 호스트만 연다. 알림만 하고 설치는 하지 않는다. 릴리스 페이지는 opener 플러그인으로 열고, capability 범위는 `https://github.com/uuoojin99/TAC/releases/*`뿐이다.
-- 자동 확인은 앱 시작 때 하루 한 번, 설정에서 끌 수 있다(`tac.updates`, 5단계 전까지 localStorage).
+- 새 버전 확인은 웹뷰에서 공개 API(`api.github.com/repos/uuoojin99/TAC/releases`)를 부른다. CSP `connect-src`는 이 호스트만 연다. 알림만 하고 설치는 하지 않는다. 릴리스 페이지와 설치 파일(`releases/download/...-setup.exe`)은 opener 플러그인으로 열고, capability 범위는 `https://github.com/uuoojin99/TAC/releases/*`뿐이다.
+- 알림 띠: "바뀐 점 보기"(릴리스 본문 Markdown을 `ReleaseNotes`가 React 요소로만 그림, HTML 아님), "설치 파일 받기", "이 버전 건너뛰기". 업데이트한 뒤 처음 켜면 `releases/tags/v<버전>`을 받아 "업데이트되었습니다"를 한 번 보인다(`lastRun`, 첫 설치는 제외).
+- 자동 확인은 하루 한 번(켜 둔 동안 1시간마다 기한 확인), 설정에서 끌 수 있다(`tac.updates`, localStorage).
 
 ## 보안 규칙 (항상)
 
