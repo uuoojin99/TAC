@@ -717,6 +717,17 @@
   border: 0;
 }
 
+.status-logging::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  vertical-align: 1px;
+  background: #dc2626;
+  border-radius: 50%;
+}
+
 .status-button:hover {
   color: var(--fg);
   background: var(--hover);

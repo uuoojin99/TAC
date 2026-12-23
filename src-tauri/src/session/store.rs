@@ -111,6 +111,9 @@ pub struct SavedSession {
     /// Server character set other than UTF-8, such as `euc-kr`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encoding: Option<String>,
+    /// Save the output to a file from the moment it connects.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub log_output: bool,
 }
 
 /// A session as the editor sends it. No id means a new session.
@@ -130,6 +133,8 @@ pub struct SessionInput {
     pub color: Option<String>,
     #[serde(default)]
     pub encoding: Option<String>,
+    #[serde(default)]
+    pub log_output: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -386,6 +391,7 @@ impl SessionStore {
                 s.no_history = input.no_history;
                 s.color = color;
                 s.encoding = encoding;
+                s.log_output = input.log_output;
                 Ok(s.clone())
             }
             None => {
@@ -402,6 +408,7 @@ impl SessionStore {
                     no_history: input.no_history,
                     color: color.clone(),
                     encoding: encoding.clone(),
+                    log_output: input.log_output,
                 };
                 file.sessions.push(s.clone());
                 Ok(s)
@@ -448,6 +455,7 @@ impl SessionStore {
                     no_history: input.no_history,
                     color: color.clone(),
                     encoding: encoding.clone(),
+                    log_output: input.log_output,
                 };
                 file.sessions.push(s.clone());
                 added.push(Some(s));
@@ -588,6 +596,7 @@ mod tests {
             no_history: false,
             color: None,
             encoding: None,
+            log_output: false,
         }
     }
 

@@ -22,6 +22,8 @@ export interface PaneLink {
   rows?: number;
   /** Character set the pane uses now; UTF-8 when unset. */
   encoding?: string;
+  /** Path of the file the output is saved to, while it is. */
+  logging?: string;
 }
 
 export type LinkState = "connecting" | "connected" | "disconnected";

@@ -5,7 +5,7 @@
 
 use serde::Serialize;
 
-use crate::session::manager::SessionError;
+use crate::session::manager::{LogError, SessionError};
 use crate::transport::TransportError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -35,6 +35,7 @@ pub enum ErrorCode {
     WeakPassword,
     VaultCorrupt,
     StoreFailed,
+    LogFailed,
     ImportFailed,
     SerialFailed,
     FileNotFound,
@@ -86,6 +87,15 @@ impl From<TransportError> for AppError {
             TransportError::Spawn(d) => Self::with_detail(ErrorCode::SpawnFailed, d),
             TransportError::Io(d) => Self::with_detail(ErrorCode::Io, d),
             TransportError::Closed => Self::new(ErrorCode::Closed),
+        }
+    }
+}
+
+impl From<LogError> for AppError {
+    fn from(e: LogError) -> Self {
+        match e {
+            LogError::Session(e) => e.into(),
+            LogError::Io(d) => Self::with_detail(ErrorCode::LogFailed, d),
         }
     }
 }

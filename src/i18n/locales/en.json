@@ -104,7 +104,8 @@
     "no_agent": "No SSH agent is running. Start the Windows 'OpenSSH Authentication Agent' service or Pageant, then reconnect.",
     "jump_failed": "A jump host couldn't reach the next server. Check that the jump host can reach that address and allows forwarding (AllowTcpForwarding).",
     "forward_failed": "Couldn't start the port forward. Check that no other program uses that port.",
-    "key_exists": "A key file with that name already exists. Pick another name."
+    "key_exists": "A key file with that name already exists. Pick another name.",
+    "log_failed": "Could not create the session log file. Check that the Documents folder is writable and the disk has space."
   },
   "tabs": {
     "label": "Tabs",
@@ -267,7 +268,7 @@
     "protocol": "Type",
     "localShell": "Local shell",
     "shell": "Shell",
-    "more": "More options (folder, tags, terminal color, encoding, jump hosts, forwarding)",
+    "more": "More options (folder, tags, terminal color, encoding, session log, jump hosts, forwarding)",
     "folder": "Folder",
     "folderPlaceholder": "e.g. Work/Production",
     "tags": "Tags",
@@ -630,5 +631,12 @@
   "encoding": {
     "label": "Encoding",
     "change": "Change encoding"
+  },
+  "sessionLog": {
+    "start": "Start session log",
+    "stop": "Stop session log",
+    "on": "Logging",
+    "openFolder": "Saving output to {{path}}. Click to open the logs folder.",
+    "auto": "Save the output to a file when connected (Documents\\TAC\\logs, not encrypted)"
   }
 }

@@ -5,6 +5,7 @@ pub mod codec;
 pub mod flow;
 pub mod history;
 pub mod import;
+pub mod log;
 pub mod manager;
 pub mod snippets;
 pub mod store;

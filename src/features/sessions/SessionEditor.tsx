@@ -28,6 +28,7 @@ export interface EditorDraft {
   noHistory?: boolean;
   color?: string;
   encoding?: string;
+  logOutput?: boolean;
 }
 
 interface Props {
@@ -92,6 +93,7 @@ export function SessionEditor({
   const [noHistory, setNoHistory] = useState(Boolean(draft.noHistory));
   const [color, setColor] = useState<string | null>(draft.color ?? null);
   const [encoding, setEncoding] = useState(draft.encoding ?? "utf-8");
+  const [logOutput, setLogOutput] = useState(Boolean(draft.logOutput));
   const [jumps, setJumps] = useState<string[]>(ssh?.jumps ?? []);
   const [forwards, setForwards] = useState<ForwardSpec[]>(ssh?.forwards ?? []);
   const [agentForward, setAgentForward] = useState(ssh?.agentForward ?? false);
@@ -192,6 +194,7 @@ export function SessionEditor({
         noHistory: kind === "ftp" ? false : noHistory,
         color: kind === "ftp" ? undefined : (color ?? undefined),
         encoding: kind === "ftp" || kind === "local" || encoding === "utf-8" ? undefined : encoding,
+        logOutput: kind !== "ftp" && logOutput,
       });
       if ((kind === "ssh" || kind === "ftp") && vault?.unlocked) {
         if (savePw && secret) await sessionsApi.setSecret(saved.id, secret);
@@ -468,6 +471,16 @@ export function SessionEditor({
                   onChange={(e) => setNoHistory(e.target.checked)}
                 />
                 {t("history.noHistory")}
+              </label>
+            )}
+            {kind !== "ftp" && (
+              <label className="vault-check">
+                <input
+                  type="checkbox"
+                  checked={logOutput}
+                  onChange={(e) => setLogOutput(e.target.checked)}
+                />
+                {t("sessionLog.auto")}
               </label>
             )}
             {kind === "ssh" && (

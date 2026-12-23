@@ -96,6 +96,7 @@ mod tests {
                 no_history: false,
                 color: None,
                 encoding: None,
+                log_output: false,
             }],
             secrets: vec![BackupSecret {
                 session: "abc".into(),

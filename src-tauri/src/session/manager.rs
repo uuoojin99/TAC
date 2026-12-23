@@ -1,6 +1,7 @@
 //! Running terminal sessions, keyed by a numeric id the frontend holds.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -10,6 +11,7 @@ use tokio::sync::mpsc;
 
 use super::codec::Codec;
 use super::flow::Flow;
+use super::log::OutputLog;
 use crate::transport::{TerminalTransport, TransportEvent, TransportHandle};
 
 /// Largest batch of output sent to the view in one message.
@@ -41,6 +43,14 @@ pub trait SessionSink: Send + Sync + 'static {
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum LogError {
+    #[error(transparent)]
+    Session(#[from] SessionError),
+    #[error("{0}")]
+    Io(String),
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum SessionError {
     #[error("session not found")]
     NotFound,
@@ -52,9 +62,11 @@ struct Session {
     transport: Arc<dyn TerminalTransport>,
     flow: Arc<Flow>,
     codec: SharedCodec,
+    log: SharedLog,
 }
 
 type SharedCodec = Arc<Mutex<Codec>>;
+type SharedLog = Arc<Mutex<Option<OutputLog>>>;
 
 type SessionMap = Arc<Mutex<HashMap<u32, Session>>>;
 
@@ -77,6 +89,7 @@ impl SessionManager {
         let transport: Arc<dyn TerminalTransport> = Arc::from(handle.transport);
         let flow = Arc::new(Flow::default());
         let codec = Arc::new(Mutex::new(Codec::new(encoding.unwrap_or(UTF_8))));
+        let log: SharedLog = Arc::default();
         {
             let mut map = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
             if map.len() >= MAX_SESSIONS {
@@ -88,6 +101,7 @@ impl SessionManager {
                     transport: transport.clone(),
                     flow: flow.clone(),
                     codec: codec.clone(),
+                    log: log.clone(),
                 },
             );
         }
@@ -98,6 +112,7 @@ impl SessionManager {
             sink,
             flow,
             codec,
+            log,
             self.sessions.clone(),
         ));
         Ok(id)
@@ -139,6 +154,37 @@ impl SessionManager {
         Ok(())
     }
 
+    /// Starts saving the session's output to a new file in `dir`.
+    pub fn start_log(&self, id: u32, dir: &Path, stem: &str) -> Result<PathBuf, LogError> {
+        let log = self.log_of(id)?;
+        let file = OutputLog::create(dir, stem).map_err(|e| LogError::Io(e.to_string()))?;
+        let path = file.path().to_owned();
+        *log.lock().unwrap_or_else(|e| e.into_inner()) = Some(file);
+        tracing::info!(session = id, "session log started");
+        Ok(path)
+    }
+
+    /// Stops the session log, if any.
+    pub fn stop_log(&self, id: u32) -> Result<(), SessionError> {
+        let log = self.log_of(id)?;
+        if log
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+            .is_some()
+        {
+            tracing::info!(session = id, "session log stopped");
+        }
+        Ok(())
+    }
+
+    fn log_of(&self, id: u32) -> Result<SharedLog, SessionError> {
+        let map = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        map.get(&id)
+            .map(|s| s.log.clone())
+            .ok_or(SessionError::NotFound)
+    }
+
     pub fn ack(&self, id: u32, bytes: usize) -> Result<(), SessionError> {
         self.get(id).map(|(_, f)| f.ack(bytes))
     }
@@ -176,6 +222,7 @@ async fn pump(
     sink: impl SessionSink,
     flow: Arc<Flow>,
     codec: SharedCodec,
+    log: SharedLog,
     sessions: SessionMap,
 ) {
     let mut pending: Option<TransportEvent> = None;
@@ -206,6 +253,13 @@ async fn pump(
                 if batch.is_empty() {
                     // Only part of a character so far.
                     continue;
+                }
+                {
+                    let mut log = log.lock().unwrap_or_else(|e| e.into_inner());
+                    if log.as_mut().is_some_and(|f| !f.write(&batch)) {
+                        tracing::warn!(session = id, "session log could not be written; stopped");
+                        *log = None;
+                    }
                 }
                 flow.sent(batch.len());
                 if !sink.data(batch) {

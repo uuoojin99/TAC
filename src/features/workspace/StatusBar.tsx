@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ENCODINGS, encodingLabel, setPaneEncoding } from "../terminal/encodings";
+import { openLogFolder } from "../terminal/sessionLog";
 import { usePane } from "../files/bridge";
 import { serialLabel, telnetLabel } from "../line/api";
 import { targetLabel } from "../ssh/api";
@@ -68,6 +69,16 @@ export function StatusBar({ paneId, target, shellName }: Props) {
       </span>
       {target && target.kind !== "ftp" && (
         <span className="status-right">
+          {pane?.logging && state === "connected" && (
+            <button
+              type="button"
+              className="status-button status-logging"
+              title={t("sessionLog.openFolder", { path: pane.logging })}
+              onClick={() => void openLogFolder().catch(() => {})}
+            >
+              {t("sessionLog.on")}
+            </button>
+          )}
           {pane?.cols && pane.rows ? <span>{`${pane.cols} × ${pane.rows}`}</span> : null}
           {canPick && paneId ? (
             <button

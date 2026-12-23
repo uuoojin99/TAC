@@ -1,9 +1,10 @@
 //! Terminal commands: list shells, open, write, resize, acknowledge, close.
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::ipc::{Channel, Response};
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::error::{AppError, ErrorCode};
 use crate::session::codec;
@@ -157,6 +158,52 @@ pub fn parse_encoding(
             .map(Some)
             .ok_or_else(|| AppError::with_detail(ErrorCode::InvalidInput, "encoding")),
     }
+}
+
+/// Where session logs go: `Documents\TAC\logs`.
+fn logs_dir(app: &AppHandle) -> Result<PathBuf, AppError> {
+    app.path()
+        .document_dir()
+        .map(|d| d.join("TAC").join("logs"))
+        .map_err(|e| AppError::with_detail(ErrorCode::LogFailed, e.to_string()))
+}
+
+/// Starts saving a session's output. `name` becomes the file name (made
+/// safe in Rust); returns the file's full path for the screen.
+#[tauri::command]
+pub async fn terminal_log_start(
+    app: AppHandle,
+    sessions: State<'_, SessionManager>,
+    session_id: u32,
+    name: String,
+) -> Result<String, AppError> {
+    if name.len() > 200 {
+        return Err(AppError::with_detail(ErrorCode::InvalidInput, "name"));
+    }
+    let path = sessions.start_log(session_id, &logs_dir(&app)?, &name)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub async fn terminal_log_stop(
+    sessions: State<'_, SessionManager>,
+    session_id: u32,
+) -> Result<(), AppError> {
+    sessions.stop_log(session_id)?;
+    Ok(())
+}
+
+/// Opens the logs folder in Explorer.
+#[tauri::command]
+pub async fn terminal_log_folder(app: AppHandle) -> Result<(), AppError> {
+    let dir = logs_dir(&app)?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| AppError::with_detail(ErrorCode::LogFailed, e.to_string()))?;
+    std::process::Command::new("explorer.exe")
+        .arg(&dir)
+        .spawn()
+        .map_err(|e| AppError::with_detail(ErrorCode::LogFailed, e.to_string()))?;
+    Ok(())
 }
 
 #[tauri::command]

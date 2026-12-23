@@ -39,6 +39,7 @@ export type ErrorCode =
   | "weak_password"
   | "vault_corrupt"
   | "store_failed"
+  | "log_failed"
   | "import_failed"
   | "serial_failed"
   | "file_not_found"

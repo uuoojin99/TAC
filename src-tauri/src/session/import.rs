@@ -141,6 +141,7 @@ pub fn parse_ssh_config(text: &str, home: Option<&Path>) -> Vec<SessionInput> {
                 no_history: false,
                 color: None,
                 encoding: None,
+                log_output: false,
                 target: Target::Ssh {
                     host,
                     port: b.port.or(defaults.port).unwrap_or(22),
@@ -242,6 +243,7 @@ pub fn putty_session(v: &PuttyValues) -> Option<SessionInput> {
         no_history: false,
         color: None,
         encoding: None,
+        log_output: false,
         target: Target::Ssh {
             host,
             port,

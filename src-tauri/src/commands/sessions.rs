@@ -291,6 +291,7 @@ pub async fn backup_import(
             no_history: s.no_history,
             color: s.color.clone(),
             encoding: s.encoding.clone(),
+            log_output: s.log_output,
         })
         .collect();
     let added = store.add_many(&inputs)?;

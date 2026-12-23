@@ -19,6 +19,7 @@ import { SshPromptView } from "../ssh/SshPromptView";
 import type { SessionTarget } from "../workspace/model";
 import { terminalApi, type SessionEvent } from "./api";
 import { ContextMenu } from "./ContextMenu";
+import { startLog, stopLog } from "./sessionLog";
 import { describeError } from "./errors";
 import { AckBatcher, InputQueue } from "./flow";
 import { CTRL_V, isLiteralCtrlV } from "./keys";
@@ -106,6 +107,7 @@ export function TerminalView({
   }, [paneId, status.kind]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [prompt, setPrompt] = useState<PromptRequest | null>(null);
+  const [logError, setLogError] = useState<string | null>(null);
   // The target object only changes identity when the pane is recreated, but
   // compare by value so an equal target never restarts the session.
   const targetKey = JSON.stringify(target);
@@ -355,6 +357,17 @@ export function TerminalView({
     };
 
     const target = targetRef.current;
+    const logLabel =
+      target.name ??
+      (target.kind === "ssh"
+        ? targetLabel(target)
+        : target.kind === "telnet"
+          ? target.host
+          : target.kind === "serial"
+            ? target.port
+            : target.kind === "local"
+              ? target.shellId
+              : "session");
     const start = () => {
       setStatus({ kind: "connecting" });
       setPrompt(null);
@@ -376,7 +389,12 @@ export function TerminalView({
             return;
           }
           sessionId = id;
-          updatePane(paneId, { sessionId: id });
+          const wasLogging = Boolean(getPane(paneId)?.logging);
+          updatePane(paneId, { sessionId: id, logging: undefined });
+          // Keep logging after a reconnect, or start if the session asks for it.
+          if (wasLogging || target.logOutput) {
+            startLog(paneId, logLabel).catch((e: unknown) => setLogError(describeError(t, e)));
+          }
         })
         .catch((e: unknown) => {
           if (disposed) return;
@@ -581,6 +599,14 @@ export function TerminalView({
           </div>
         </div>
       )}
+      {logError && (
+        <div className="terminal-overlay" role="alert">
+          <p>{logError}</p>
+          <button type="button" onClick={() => setLogError(null)}>
+            {t("sessions.dismiss")}
+          </button>
+        </div>
+      )}
       {prompt && (
         <SshPromptView
           key={prompt.id}
@@ -605,6 +631,16 @@ export function TerminalView({
               chord: bindings[c],
               onClick: () => onCommand(c),
             })),
+            {
+              label: getPane(paneId)?.logging ? t("sessionLog.stop") : t("sessionLog.start"),
+              chord: null,
+              onClick: () => {
+                const run = getPane(paneId)?.logging
+                  ? stopLog(paneId)
+                  : startLog(paneId, target.name ?? (remoteLabel || target.kind));
+                run.catch((e: unknown) => setLogError(describeError(t, e)));
+              },
+            },
             ...(target.kind === "ssh"
               ? (["forwards", "sshKeys"] as const).map((c) => ({
                   label: t(`keybindings.commands.${c}`),

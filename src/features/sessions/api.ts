@@ -25,6 +25,8 @@ export interface SavedSession {
   color?: string;
   /** Server character set when it is not UTF-8. */
   encoding?: string;
+  /** Save the output to a file from the moment it connects. */
+  logOutput?: boolean;
   /** Whether a password or passphrase is saved; "unknown" while the vault is locked. */
   secret: "saved" | "none" | "unknown";
 }
@@ -43,6 +45,7 @@ export interface SessionInput {
   noHistory?: boolean;
   color?: string;
   encoding?: string;
+  logOutput?: boolean;
 }
 
 interface SessionsView {
