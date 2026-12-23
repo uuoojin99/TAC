@@ -87,13 +87,11 @@ describe("VaultForm", () => {
       exists: true,
       unlocked: false,
       remembered: false,
-      autoLockMinutes: 0,
     });
     invoke.mockImplementation(async () => ({
       exists: true,
       unlocked: true,
       remembered: true,
-      autoLockMinutes: 0,
     }));
     const onDone = vi.fn();
     render(<VaultForm onDone={onDone} />);

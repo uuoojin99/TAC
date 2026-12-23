@@ -3,6 +3,7 @@ name = "tac"
 version = "0.2.0"
 description = "Integrated remote terminal for Windows"
 authors = ["uuoojin99"]
+license = "MIT"
 edition = "2021"
 rust-version = "1.85"
 publish = false

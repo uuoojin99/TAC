@@ -47,7 +47,6 @@ pub fn run() {
             let history = Arc::new(HistoryStore::new(dir.join("history.json"), vault.clone()));
             app.manage(history.clone());
             app.manage(Arc::new(SnippetStore::open(dir.join("snippets.json"))));
-            vault_cmd::spawn_auto_lock(app.handle().clone(), vault, history);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -93,13 +92,7 @@ pub fn run() {
             commands::line::serial_open,
             vault_cmd::vault_status,
             vault_cmd::vault_open_auto,
-            vault_cmd::vault_create,
             vault_cmd::vault_unlock,
-            vault_cmd::vault_unlock_remembered,
-            vault_cmd::vault_lock,
-            vault_cmd::vault_forget,
-            vault_cmd::vault_change_password,
-            vault_cmd::vault_set_auto_lock,
             sessions::sessions_list,
             sessions::session_save,
             sessions::session_delete,

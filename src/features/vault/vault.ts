@@ -9,7 +9,6 @@ export interface VaultStatus {
   exists: boolean;
   unlocked: boolean;
   remembered: boolean;
-  autoLockMinutes: number;
 }
 
 export const MIN_PASSWORD_CHARS = 8;

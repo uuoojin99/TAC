@@ -15,7 +15,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -29,8 +28,6 @@ pub const MAX_SECRET_BYTES: usize = 16 * 1024;
 pub const MAX_SECRETS: usize = 10_000;
 const AAD_KEY: &[u8] = b"tac-vault-key-v1";
 const AAD_DATA: &[u8] = b"tac-vault-data-v1";
-/// Default idle time before the vault locks itself.
-pub const DEFAULT_AUTO_LOCK_MINUTES: u32 = 15;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum VaultError {
@@ -87,6 +84,8 @@ struct VaultFile {
     kdf: KdfHeader,
     key: Sealed,
     data: Sealed,
+    /// Left from versions that could lock themselves; always 0 now.
+    #[serde(default)]
     auto_lock_minutes: u32,
 }
 
@@ -124,7 +123,6 @@ pub struct VaultStatus {
     pub exists: bool,
     pub unlocked: bool,
     pub remembered: bool,
-    pub auto_lock_minutes: u32,
 }
 
 pub struct Vault {
@@ -132,7 +130,6 @@ pub struct Vault {
     kdf: KdfParams,
     keys: Box<dyn KeyStore>,
     state: Mutex<State>,
-    last_used: Mutex<Instant>,
 }
 
 fn check_new_password(password: &str) -> Result<(), VaultError> {
@@ -175,7 +172,6 @@ impl Vault {
             kdf,
             keys,
             state: Mutex::new(state),
-            last_used: Mutex::new(Instant::now()),
         }
     }
 
@@ -210,10 +206,6 @@ impl Vault {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn touch(&self) {
-        *self.last_used.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
-    }
-
     pub fn status(&self) -> VaultStatus {
         let state = self.lock_state();
         let (exists, unlocked, file) = match &*state {
@@ -225,7 +217,6 @@ impl Vault {
             exists,
             unlocked,
             remembered: file.is_some_and(|f| self.keys.load(&f.id).is_some()),
-            auto_lock_minutes: file.map_or(DEFAULT_AUTO_LOCK_MINUTES, |f| f.auto_lock_minutes),
         }
     }
 
@@ -262,7 +253,7 @@ impl Vault {
             kdf,
             key,
             data: Self::seal_data(&data_key, &data)?,
-            auto_lock_minutes: DEFAULT_AUTO_LOCK_MINUTES,
+            auto_lock_minutes: 0,
         };
         self.write(&file)?;
         if remember {
@@ -273,7 +264,6 @@ impl Vault {
             data_key,
             data,
         };
-        self.touch();
         tracing::info!("vault created");
         Ok(())
     }
@@ -287,21 +277,12 @@ impl Vault {
     /// - an older vault whose master password is not remembered: returns
     ///   `Ok(false)` and the user types that password once (`unlock` with
     ///   `remember`), after which it opens by itself too.
-    ///
-    /// Automatic locking is turned off either way.
     pub fn open_automatic(&self) -> Result<bool, VaultError> {
         let missing = matches!(*self.lock_state(), State::Missing);
         if missing {
             self.create_automatic()?;
         } else if !self.unlock_remembered()? {
             return Ok(false);
-        }
-        let auto_lock = match &*self.lock_state() {
-            State::Unlocked { file, .. } => file.auto_lock_minutes,
-            _ => 0,
-        };
-        if auto_lock != 0 {
-            self.set_auto_lock(0)?;
         }
         Ok(true)
     }
@@ -335,7 +316,6 @@ impl Vault {
             data_key,
             data,
         };
-        self.touch();
         tracing::info!("vault created on this PC");
         Ok(())
     }
@@ -380,7 +360,6 @@ impl Vault {
             data_key,
             data,
         };
-        self.touch();
         tracing::info!("vault unlocked");
         Ok(())
     }
@@ -403,7 +382,6 @@ impl Vault {
                     data_key,
                     data,
                 };
-                self.touch();
                 tracing::info!("vault unlocked with the remembered key");
                 Ok(true)
             }
@@ -416,6 +394,8 @@ impl Vault {
         }
     }
 
+    /// Drops the decrypted data. Only tests lock now; the app keeps it open.
+    #[cfg(test)]
     pub fn lock(&self) {
         let mut state = self.lock_state();
         if let State::Unlocked { file, .. } = &*state {
@@ -424,57 +404,6 @@ impl Vault {
             *state = State::Locked(file);
             tracing::info!("vault locked");
         }
-    }
-
-    /// Stops remembering the key on this PC.
-    pub fn forget(&self) {
-        let state = self.lock_state();
-        let id = match &*state {
-            State::Locked(f) | State::Unlocked { file: f, .. } => Some(f.id.clone()),
-            State::Missing => None,
-        };
-        if let Some(id) = id {
-            self.keys.remove(&id);
-        }
-    }
-
-    pub fn change_password(&self, old: &str, new: &str) -> Result<(), VaultError> {
-        check_new_password(new)?;
-        let mut state = self.lock_state();
-        let State::Unlocked { file, data_key, .. } = &mut *state else {
-            return Err(VaultError::Locked);
-        };
-        // Ask for the old password even when unlocked, so a passer-by cannot change it.
-        let old_kek = Self::kek_for(file, old)?;
-        crypto::open(&old_kek, &file.key, AAD_KEY)?;
-        let remembered = self.keys.load(&file.id).is_some();
-        let (kdf, key, kek) = self.wrap(new, data_key)?;
-        let mut next = file.clone();
-        next.kdf = kdf;
-        next.key = key;
-        self.write(&next)?;
-        if remembered {
-            self.keys.save(&next.id, &kek).map_err(VaultError::Io)?;
-        }
-        *file = next;
-        self.touch();
-        tracing::info!("vault password changed");
-        Ok(())
-    }
-
-    pub fn set_auto_lock(&self, minutes: u32) -> Result<(), VaultError> {
-        if minutes > 24 * 60 {
-            return Err(VaultError::Invalid("auto-lock"));
-        }
-        let mut state = self.lock_state();
-        let State::Unlocked { file, .. } = &mut *state else {
-            return Err(VaultError::Locked);
-        };
-        let mut next = file.clone();
-        next.auto_lock_minutes = minutes;
-        self.write(&next)?;
-        *file = next;
-        Ok(())
     }
 
     fn update<T>(
@@ -495,7 +424,6 @@ impl Vault {
         next.data = Self::seal_data(data_key, data)?;
         self.write(&next)?;
         *file = next;
-        self.touch();
         Ok(out)
     }
 
@@ -539,12 +467,7 @@ impl Vault {
         let State::Unlocked { data, .. } = &*state else {
             return None;
         };
-        let value = data.secrets.get(id).map(|s| s.value.clone());
-        drop(state);
-        if value.is_some() {
-            self.touch();
-        }
-        value
+        data.secrets.get(id).map(|s| s.value.clone())
     }
 
     /// Ids of stored secrets starting with `prefix`; never their values.
@@ -608,40 +531,6 @@ impl Vault {
             .map(|(k, s)| (k.clone(), s.kind, s.value.clone()))
             .collect())
     }
-
-    /// Notes user activity, postponing the automatic lock.
-    pub fn note_activity(&self) {
-        if matches!(*self.lock_state(), State::Unlocked { .. }) {
-            self.touch();
-        }
-    }
-
-    /// Locks if unlocked and idle longer than the configured time. Returns
-    /// `true` when it locked.
-    pub fn lock_if_idle(&self) -> bool {
-        let minutes = match &*self.lock_state() {
-            State::Unlocked { file, .. } => file.auto_lock_minutes,
-            _ => return false,
-        };
-        if minutes == 0 {
-            return false;
-        }
-        let idle = self
-            .last_used
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .elapsed();
-        if idle >= Duration::from_secs(u64::from(minutes) * 60) {
-            self.lock();
-            return true;
-        }
-        false
-    }
-
-    #[cfg(test)]
-    fn pretend_idle(&self, d: Duration) {
-        *self.last_used.lock().unwrap() = Instant::now() - d;
-    }
 }
 
 #[cfg(test)]
@@ -691,7 +580,6 @@ mod tests {
         v.set_secret("session:a:secret", SecretKind::Password, secret("hunter2"))
             .unwrap();
         assert!(!fs::read_to_string(&path).unwrap().contains("hunter2"));
-        assert_eq!(v.status().auto_lock_minutes, 0);
 
         // Next start: opens by itself with the key kept on this PC.
         let again = vault(&path, &keys);
@@ -762,7 +650,6 @@ mod tests {
                 exists: true,
                 unlocked: false,
                 remembered: false,
-                auto_lock_minutes: 15
             }
         );
         v2.unlock("correct horse", false).unwrap();
@@ -776,7 +663,7 @@ mod tests {
     }
 
     #[test]
-    fn remembered_key_and_password_change() {
+    fn remembered_key() {
         let path = temp_path("remember");
         let keys = Arc::new(MemoryKeyStore::default());
         let v = vault(&path, &keys);
@@ -788,24 +675,14 @@ mod tests {
         assert!(v.unlock_remembered().unwrap());
         assert_eq!(v.secret("k").unwrap().as_str(), "pp");
 
-        assert_eq!(
-            v.change_password("not it", "second password").unwrap_err(),
-            VaultError::WrongPassword
-        );
-        v.change_password("first password", "second password")
-            .unwrap();
-        v.lock();
-        assert_eq!(
-            v.unlock("first password", false).unwrap_err(),
-            VaultError::WrongPassword
-        );
-        // The remembered key followed the change.
-        assert!(v.unlock_remembered().unwrap());
-        v.lock();
-        v.forget();
-        assert!(!v.unlock_remembered().unwrap());
-        v.unlock("second password", false).unwrap();
-        assert_eq!(v.secret("k").unwrap().as_str(), "pp");
+        // A stale key (the file was replaced) is dropped.
+        let other = temp_path("remember-other");
+        let w = vault(&other, &Arc::new(MemoryKeyStore::default()));
+        w.create("second password", false).unwrap();
+        fs::copy(&other, &path).unwrap();
+        let v2 = vault(&path, &keys);
+        assert!(!v2.unlock_remembered().unwrap());
+        v2.unlock("second password", false).unwrap();
     }
 
     #[test]
@@ -827,23 +704,6 @@ mod tests {
             v2.unlock("correct horse", false),
             Err(VaultError::Corrupt(_))
         ));
-    }
-
-    #[test]
-    fn locks_itself_when_idle() {
-        let path = temp_path("idle");
-        let keys = Arc::new(MemoryKeyStore::default());
-        let v = vault(&path, &keys);
-        v.create("correct horse", false).unwrap();
-        assert!(!v.lock_if_idle());
-        v.pretend_idle(Duration::from_secs(16 * 60));
-        assert!(v.lock_if_idle());
-        assert!(!v.status().unlocked);
-
-        v.unlock("correct horse", false).unwrap();
-        v.set_auto_lock(0).unwrap();
-        v.pretend_idle(Duration::from_secs(48 * 3600));
-        assert!(!v.lock_if_idle());
     }
 
     #[test]

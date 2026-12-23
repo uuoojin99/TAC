@@ -128,3 +128,7 @@ Get-FileHash .\TAC_0.2.0_x64-setup.exe -Algorithm SHA256
 ## 개발
 
 Tauri 2(Rust + tokio) · React · TypeScript · xterm.js로 만듭니다. 개발 환경, 검사, 빌드, 릴리스, 수동 테스트 방법은 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)에, 진행 상황은 [docs/ROADMAP.md](docs/ROADMAP.md)에 있습니다.
+
+## 라이선스
+
+[MIT](LICENSE). 무료로 쓰고, 고치고, 다시 배포할 수 있습니다.
