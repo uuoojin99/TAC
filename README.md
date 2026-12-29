@@ -119,7 +119,7 @@
 받은 파일이 진짜인지 확인하려면 PowerShell에서 해시를 구해 Releases 페이지에 적힌 값과 비교하세요.
 
 ```powershell
-Get-FileHash .\TAC_0.3.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\TAC_0.3.1_x64-setup.exe -Algorithm SHA256
 ```
 
 ### 업데이트와 삭제
