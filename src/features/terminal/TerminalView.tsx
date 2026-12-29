@@ -20,6 +20,7 @@ import type { SessionTarget } from "../workspace/model";
 import { terminalApi, type SessionEvent } from "./api";
 import { ContextMenu } from "./ContextMenu";
 import { startLog, stopLog } from "./sessionLog";
+import { parseOsc52 } from "./osc52";
 import { describeError } from "./errors";
 import { AckBatcher, InputQueue } from "./flow";
 import { CTRL_V, isLiteralCtrlV } from "./keys";
@@ -268,6 +269,13 @@ export function TerminalView({
         input.push(encoder.encode(text));
       },
     });
+    // OSC 52: a server program (Claude Code, tmux, vim) copies to the clipboard.
+    const osc52 = term.parser.registerOscHandler(52, (data) => {
+      if (!getTerminalSettings().serverCopy) return true;
+      const text = parseOsc52(data);
+      if (text) void navigator.clipboard.writeText(text).catch(() => {});
+      return true;
+    });
     // OSC 7: the shell reports its folder (`file://host/path`).
     const osc7 = term.parser.registerOscHandler(7, (data) => {
       const cwd = parseOsc7(data);
@@ -432,6 +440,7 @@ export function TerminalView({
       answerRef.current = null;
       startRef.current = null;
       osc7.dispose();
+      osc52.dispose();
       window.clearTimeout(suggestTimer);
       cancelAnimationFrame(checkFrame);
       removePane(paneId);

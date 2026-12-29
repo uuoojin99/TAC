@@ -12,7 +12,13 @@ import { BackgroundPicker } from "./BackgroundPicker";
 export function TerminalSettingsForm() {
   const { t } = useTranslation();
   const settings = useTerminalSettings();
-  const ids = { font: useId(), size: useId(), theme: useId(), background: useId() };
+  const ids = {
+    font: useId(),
+    size: useId(),
+    theme: useId(),
+    background: useId(),
+    serverCopy: useId(),
+  };
 
   return (
     <>
@@ -66,6 +72,16 @@ export function TerminalSettingsForm() {
         />
       </div>
       <p className="settings-note">{t("terminalColor.hint")}</p>
+      <div className="field field-check">
+        <input
+          id={ids.serverCopy}
+          type="checkbox"
+          checked={settings.serverCopy}
+          onChange={(e) => updateTerminalSettings({ serverCopy: e.target.checked })}
+        />
+        <label htmlFor={ids.serverCopy}>{t("settings.terminal.serverCopy")}</label>
+      </div>
+      <p className="settings-note">{t("settings.terminal.serverCopyHint")}</p>
       <div className="field field-end">
         <button type="button" onClick={resetTerminalSettings}>
           {t("settings.terminal.reset")}

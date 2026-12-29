@@ -8,6 +8,8 @@ export interface TerminalSettings {
   theme: TerminalTheme;
   /** `#rrggbb` instead of the theme's background; `null` keeps the theme's. */
   background: string | null;
+  /** Let server programs copy to the clipboard (OSC 52, write only). */
+  serverCopy: boolean;
 }
 
 export const FONT_SIZE_MIN = 8;
@@ -22,6 +24,7 @@ export const DEFAULT_SETTINGS: TerminalSettings = {
   fontSize: 14,
   theme: "dark",
   background: null,
+  serverCopy: true,
 };
 
 // Stored in localStorage until the encrypted store arrives (stage 5).
@@ -43,7 +46,8 @@ export function sanitize(value: unknown): TerminalSettings {
     typeof v.background === "string" && /^#[0-9a-fA-F]{6}$/.test(v.background)
       ? v.background.toLowerCase()
       : null;
-  return { fontFamily, fontSize, theme, background };
+  const serverCopy = typeof v.serverCopy === "boolean" ? v.serverCopy : DEFAULT_SETTINGS.serverCopy;
+  return { fontFamily, fontSize, theme, background, serverCopy };
 }
 
 function load(): TerminalSettings {

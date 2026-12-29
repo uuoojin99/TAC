@@ -124,6 +124,7 @@ docs/
 - 단축키는 `keybindings/keybindings.ts`에 명령으로 정의하고 `e.code` 기준으로 맞춘다(한글 IME와 무관). 기본값은 Windows Terminal과 같다. 터미널 안에서 잡은 키는 preventDefault하고, 창 수준 처리기는 `defaultPrevented`면 건너뛴다.
 - 단축키는 Ctrl이나 Alt를 포함해야 하고, 기능 키만 단독 허용. 겹치면 설정 화면에서 경고한다.
 - 복사·붙여넣기·검색 기본값은 Ctrl+Shift+C/V/F. 일반 Ctrl+C·Ctrl+V는 항상 셸로 보낸다(^C, ^V). 우클릭은 메뉴.
+- 마우스를 잡는 서버 프로그램(Claude Code·tmux·vim)은 선택한 글을 OSC 52로 보낸다. `terminal/osc52.ts`가 쓰기만 받아 클립보드에 넣는다(UTF-8, 약 1MiB까지, 읽기 `?`는 무시). 설정 `tac.terminal.settings`의 `serverCopy`(기본 켬). Shift+끌기는 xterm 자체 선택.
 - 터미널 설정, 단축키, 기본 셸, 사이드바 상태는 localStorage에 둔다(비밀 아님). 탭 배치는 저장하지 않는다.
 
 ## 오류·로그
