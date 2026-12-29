@@ -10,6 +10,8 @@ export interface TerminalSettings {
   background: string | null;
   /** Let server programs copy to the clipboard (OSC 52, write only). */
   serverCopy: boolean;
+  /** Copy text as soon as it is selected with the mouse. */
+  copyOnSelect: boolean;
 }
 
 export const FONT_SIZE_MIN = 8;
@@ -25,6 +27,7 @@ export const DEFAULT_SETTINGS: TerminalSettings = {
   theme: "dark",
   background: null,
   serverCopy: true,
+  copyOnSelect: true,
 };
 
 // Stored in localStorage until the encrypted store arrives (stage 5).
@@ -47,7 +50,9 @@ export function sanitize(value: unknown): TerminalSettings {
       ? v.background.toLowerCase()
       : null;
   const serverCopy = typeof v.serverCopy === "boolean" ? v.serverCopy : DEFAULT_SETTINGS.serverCopy;
-  return { fontFamily, fontSize, theme, background, serverCopy };
+  const copyOnSelect =
+    typeof v.copyOnSelect === "boolean" ? v.copyOnSelect : DEFAULT_SETTINGS.copyOnSelect;
+  return { fontFamily, fontSize, theme, background, serverCopy, copyOnSelect };
 }
 
 function load(): TerminalSettings {

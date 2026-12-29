@@ -18,6 +18,7 @@ export function TerminalSettingsForm() {
     theme: useId(),
     background: useId(),
     serverCopy: useId(),
+    copyOnSelect: useId(),
   };
 
   return (
@@ -72,6 +73,15 @@ export function TerminalSettingsForm() {
         />
       </div>
       <p className="settings-note">{t("terminalColor.hint")}</p>
+      <div className="field field-check">
+        <input
+          id={ids.copyOnSelect}
+          type="checkbox"
+          checked={settings.copyOnSelect}
+          onChange={(e) => updateTerminalSettings({ copyOnSelect: e.target.checked })}
+        />
+        <label htmlFor={ids.copyOnSelect}>{t("settings.terminal.copyOnSelect")}</label>
+      </div>
       <div className="field field-check">
         <input
           id={ids.serverCopy}

@@ -57,7 +57,8 @@
       "reset": "Reset to defaults",
       "defaultShell": "Default shell",
       "serverCopy": "Let server programs copy to the clipboard (OSC 52)",
-      "serverCopyHint": "Text you select or copy inside programs that use the mouse, such as Claude Code, tmux or vim, goes to this PC's clipboard. Servers can never read the clipboard. To select with the terminal itself, hold Shift while dragging."
+      "serverCopyHint": "In programs that use the mouse, such as Claude Code, tmux or vim, a plain drag is selected by that program and sent to this PC's clipboard. Servers can never read the clipboard. To select with the terminal itself, hold Shift while dragging. Right-click > Copy or Ctrl+Shift+C also work after selecting.",
+      "copyOnSelect": "Copy text as soon as it is selected with the mouse"
     },
     "sections": {
       "general": "General",

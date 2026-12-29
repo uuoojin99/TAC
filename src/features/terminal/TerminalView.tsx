@@ -135,10 +135,16 @@ export function TerminalView({
   const [ghost, setGhost] = useState<(Ghost & { left: number; top: number }) | null>(null);
   const ghostRef = useRef<Ghost | null>(null);
 
+  /**
+   * The last text selected with the mouse. Programs that redraw all the
+   * time (Claude Code) or take the mouse can drop the terminal's selection
+   * right after it is made; copying still works from this.
+   */
+  const selectionRef = useRef("");
   const copySelection = useCallback(async () => {
     const term = termRef.current;
-    if (!term?.hasSelection()) return;
-    await navigator.clipboard.writeText(term.getSelection());
+    const text = term?.hasSelection() ? term.getSelection() : selectionRef.current;
+    if (text) await navigator.clipboard.writeText(text);
   }, []);
 
   const pasteClipboard = useCallback(async () => {
@@ -313,8 +319,47 @@ export function TerminalView({
     const onTextareaFocus = () => callbacks.current.onFocus();
     term.textarea?.addEventListener("focus", onTextareaFocus);
 
+    // Mouse selection: remember it, copy it when the button is released
+    // (setting), and keep right-click for TAC's menu even when the program
+    // on the server takes the mouse, so the selection is not lost.
+    selectionRef.current = "";
+    const onSelection = term.onSelectionChange(() => {
+      const text = term.getSelection();
+      if (text) selectionRef.current = text;
+    });
+    let selecting = false;
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button === 2) {
+        e.stopPropagation();
+        return;
+      }
+      if (e.button === 0) {
+        selectionRef.current = "";
+        selecting = true;
+      }
+    };
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 2) {
+        if (host.contains(e.target as Node)) e.stopPropagation();
+        return;
+      }
+      if (e.button !== 0 || !selecting) return;
+      selecting = false;
+      const text = selectionRef.current;
+      if (text && getTerminalSettings().copyOnSelect) {
+        void navigator.clipboard.writeText(text).catch(() => {});
+      }
+    };
+    host.addEventListener("mousedown", onMouseDown, true);
+    window.addEventListener("mouseup", onMouseUp, true);
+
     const subs = [
-      term.onData(userInput),
+      onSelection,
+      term.onData((d) => {
+        // Typing (not a mouse report) ends the remembered selection.
+        if (!d.startsWith("\x1b[<") && !d.startsWith("\x1b[M")) selectionRef.current = "";
+        userInput(d);
+      }),
       term.onBinary((d) => input.push(binaryToBytes(d))),
       term.onResize(({ cols, rows }) => {
         updatePane(paneId, { cols, rows });
@@ -448,6 +493,8 @@ export function TerminalView({
       cancelAnimationFrame(frame);
       subs.forEach((s) => s.dispose());
       term.textarea?.removeEventListener("focus", onTextareaFocus);
+      host.removeEventListener("mousedown", onMouseDown, true);
+      window.removeEventListener("mouseup", onMouseUp, true);
       ack.dispose();
       input.dispose();
       if (sessionId !== null) void terminalApi.close(sessionId).catch(() => {});
@@ -545,7 +592,7 @@ export function TerminalView({
         setMenu({
           x: e.clientX,
           y: e.clientY,
-          canCopy: termRef.current?.hasSelection() ?? false,
+          canCopy: (termRef.current?.hasSelection() ?? false) || selectionRef.current !== "",
         });
       }}
     >

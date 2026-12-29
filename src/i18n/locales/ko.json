@@ -57,7 +57,8 @@
       "reset": "기본값으로",
       "defaultShell": "기본 셸",
       "serverCopy": "서버 프로그램이 클립보드에 복사하도록 허용 (OSC 52)",
-      "serverCopyHint": "Claude Code·tmux·vim처럼 마우스를 쓰는 프로그램 안에서 선택하거나 복사하면 이 PC 클립보드에 들어갑니다. 서버가 클립보드를 읽는 것은 항상 막습니다. 터미널 자체로 선택하려면 Shift를 누른 채 끌어 선택하세요."
+      "serverCopyHint": "Claude Code·tmux·vim처럼 마우스를 쓰는 프로그램에서는 그냥 끌면 그 프로그램이 선택해서 이 PC 클립보드로 보냅니다. 서버가 클립보드를 읽는 것은 항상 막습니다. 터미널 자체로 선택하려면 Shift를 누른 채 끄세요. 선택한 뒤 우클릭 → 복사나 Ctrl+Shift+C도 됩니다.",
+      "copyOnSelect": "마우스로 선택하면 바로 복사"
     },
     "sections": {
       "general": "일반",

@@ -26,7 +26,7 @@
 
 - [ ] PowerShell·cmd 탭에서 한글 입력, `vim`·`htop`(SSH) 화면이 깨지지 않는다
 - [ ] Ctrl+Shift+C/V 복사·붙여넣기, Ctrl+C는 셸로 간다, Ctrl+Shift+F 검색
-- [ ] SSH로 Claude Code(또는 tmux `set -g set-clipboard on`) 안에서 끌어 선택하면 이 PC 클립보드에 들어간다(한글 포함). Shift+끌기는 터미널 자체 선택
+- [ ] SSH로 Claude Code(또는 tmux `set -g set-clipboard on`) 안에서 끌어 선택하면 이 PC 클립보드에 들어간다(한글 포함). Shift+끌기도 손을 떼면 바로 복사되고, 그 뒤 우클릭 → 복사나 Ctrl+Shift+C도 된다
 - [ ] 기본 배경색과 세션별 배경색, 배경에 맞춰 글자색이 바뀐다
 
 ## SSH
